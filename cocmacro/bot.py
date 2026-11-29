@@ -593,6 +593,15 @@ class Bot:
             raise _Stuck("No consigo volver de la aldea pequena")
         return bool(was)
 
+    def _leave_results(self) -> None:
+        """Leave a results screen left after a restart in the middle of a battle."""
+        if self.dry_run:
+            return
+        if self.game.screen_is("results"):
+            self.log("Estoy en la pantalla de resultados: pulso Volver")
+            self._click("back")
+            self._nap(self.step_delay)
+
     def spend_free_slots(self) -> None:
         """Before every attack (the first one too). Busy mode: use every free builder / researcher / pet, so the
         counters are at 0, unless the price cannot be paid (the routine drains every tab by itself). Walls mode:
@@ -622,6 +631,7 @@ class Bot:
             self.log("Deposito lleno y sin constructor libre: espero a que quede uno")
             blind = 0
             while builders < 1:
+                self._leave_results()
                 self._reload_if_disconnected()
                 if not self._farm_builder_base():
                     self._nap(FULL_POLL_S)
@@ -651,6 +661,7 @@ class Bot:
         self._reload_if_disconnected()
         announced = False
         while self._storages_full():
+            self._leave_results()
             self._reload_if_disconnected()
             self._check()
             if not announced:
@@ -750,6 +761,7 @@ class Bot:
             try:
                 self._reload_if_disconnected()
                 self._leave_builder_base()           # the routines below only know the main village
+                self._leave_results()
                 if not self.dry_run:
                     self._close_leftover_menu()      # so the storage bars are readable
                 if not self._battle_menu_open():     # the panel over the village would make every tap a lottery

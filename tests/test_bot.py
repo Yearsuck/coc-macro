@@ -823,6 +823,15 @@ def test_recover_never_raises_stuck_even_if_never_home():
     assert any("Intento recuperar" in m for m in logs)
 
 
+def test_results_screen_is_pressed_back_while_waiting():
+    g = FakeGame([GOOD, GOOD])
+    g.screen = "results"
+    bot, logs, _ = make(g)
+    bot._leave_results()
+    assert "back" in g.clicks
+    assert any("pantalla de resultados" in m for m in logs)
+
+
 def test_recover_f8_aborts():
     stop = threading.Event()
     g = FakeGame([])
