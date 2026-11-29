@@ -13,6 +13,7 @@ CLICK_DELAY = 0.4
 # printed again below it, struck through by a RED line that read as 'cannot pay' (live: 'No hay recursos para la
 # primera mejora' with 31 500 of 29 500 000 gold). Configs saved before keep the taller region, so it is cut here.
 UPGRADE_COST_MAX_Y = 0.885
+PRICE_INSET_X = 0.008
 
 
 def _price_region(cfg: Config) -> tuple[float, float, float, float]:
@@ -31,8 +32,9 @@ COIN_DX = 0.028           # the coin of the gold price sits at the top right of 
 WALL_BAR_Y_TOL = 0.06     # 'Marcar fila' must be found on the bar's row, or it is another icon
 DROP_X_TOL = 0.015        # the elixir drop sits one button right of the gold coin
 WALL_BAR_LOOKS = 3        # looks at the screen to measure the bar before giving up and trusting the calibration
-# 'Eliminar muro' is red while there is no wall to take off and white once two or more are marked
-WALL_TAKE_ONE = ("wall_take_one", "wall_take_one_on")
+# 'Eliminar muro' is red while there is no wall to take off and white once two or more are marked. A small game window
+# draws the label differently once upscaled (client 951x535: 0.58-0.75 on the large-window crops, 0.94-0.97 on its own).
+WALL_TAKE_ONE = ("wall_take_one", "wall_take_one_on", "wall_take_one_small", "wall_take_one_on_small")
 ITEM_MARGIN = 0.012       # a click this close to the blue item button counts as on it (the gap between buttons is 0.007)
 
 
@@ -211,7 +213,8 @@ def _upgrade_selected_walls(scr: Screen, cfg: Config, resource: str, log, check,
             return False
         shift, take = coin[0] - COIN_DX - cfg.buttons["wall_up_gold"][0], found
         x0, y0, x1, y1 = cfg.regions[f"wall_cost_{resource}"]
-        cost_region = (x0 + shift, y0, x1 + shift, y1)
+        inset = min(PRICE_INSET_X, (x1 - x0) * 0.1)
+        cost_region = (x0 + shift + inset, y0, x1 + shift - inset, y1)
         return True
 
     if not measure():

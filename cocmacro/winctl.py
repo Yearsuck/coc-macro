@@ -148,7 +148,51 @@ def is_foreground(win: GameWindow) -> bool:
 #     posted to the inactive window was received by the active one). The active instance follows WM_ACTIVATE,
 #     so before each burst the target is marked active (and the others inactive) with WM_ACTIVATE messages,
 #     which does not touch the user's real keyboard focus.
-_input_lock = threading.RLock()
+HANDOVER_S = 0.12
+
+
+class _InputLock:
+    """RLock with outermost-session tracking for shared Play Games input."""
+
+    def __init__(self):
+        self._lock = threading.RLock()
+        self._local = threading.local()
+        self.session = 0
+
+    def acquire(self, timeout=-1):
+        if timeout is None:
+            timeout = -1
+        got = self._lock.acquire(timeout=timeout)
+        if got:
+            depth = getattr(self._local, "depth", 0)
+            if depth == 0:
+                self.session += 1
+            self._local.depth = depth + 1
+        return got
+
+    def release(self):
+        depth = getattr(self._local, "depth", 0)
+        if depth <= 0:
+            raise RuntimeError("cannot release an unheld input lock")
+        try:
+            if depth == 1 and len(_game_hwnds()) > 1:
+                time.sleep(HANDOVER_S)
+        finally:                       # the channel is never left held
+            self._local.depth = depth - 1
+            self._lock.release()
+
+    def held(self) -> bool:
+        return getattr(self._local, "depth", 0) > 0
+
+    def __enter__(self):
+        self.acquire()
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self.release()
+
+
+_input_lock = _InputLock()
 
 _GAMES_TTL = 3.0
 _games_cache: tuple[float, list[int]] = (0.0, [])
@@ -200,10 +244,12 @@ def exclusive_input(stop: threading.Event | None = None, poll: float = 0.2):
 
 WM_ACTIVATE, WA_INACTIVE, WA_ACTIVE = 0x0006, 0, 1
 SMTO_ABORTIFHUNG = 0x0002
-ACTIVATE_SETTLE_S = 0.1
+ACTIVATE_SETTLE_S = 0.3
 ACTIVATE_REPEAT_S = 1.0        # the same instance asked again within this time needs no new pause
 _last_active_hwnd = 0
 _last_active_at = 0.0
+_inactive_game_hwnds: set[int] = set()
+_activated: tuple | None = None       # (lock session, game windows, target, foreground) of the last held activation
 user32.SendMessageTimeoutW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM,
                                        wintypes.UINT, wintypes.UINT, ctypes.POINTER(ctypes.c_size_t)]
 user32.SendMessageTimeoutW.restype = wintypes.LPARAM
@@ -218,7 +264,7 @@ def activate_instance(win: GameWindow) -> bool:
     """Mark `win` as the active Play Games instance (and every other game window as inactive) so that the
     input posted next reaches it. True if messages were sent; False when `win` is not a game window or is the
     only one (nothing to arbitrate). Call it inside the input lock."""
-    global _games_cache, _last_active_hwnd, _last_active_at
+    global _games_cache, _last_active_hwnd, _last_active_at, _activated
     hwnd = getattr(win, "hwnd", None)
     if hwnd is None:
         return False
@@ -230,15 +276,52 @@ def activate_instance(win: GameWindow) -> bool:
             return False
     others = [h for h in games if h != hwnd]
     if not others:
+        if hwnd not in _inactive_game_hwnds:
+            return False
+        _reactivate(hwnd)
+        return True
+    key = (_input_lock.session, frozenset(games), hwnd, user32.GetForegroundWindow())
+    # A routine that holds the channel is activated once: every further WM_ACTIVATE closes the multi-wall bar. The
+    # user focusing another window may have moved the active instance (a click on another game window and then
+    # anywhere else), so any change of the foreground sends it again; an unchanged one does not.
+    if _input_lock.held() and key == _activated:
         return False
     _send_activate(hwnd, WA_ACTIVE, 0)
     for h in others:
         _send_activate(h, WA_INACTIVE, hwnd)
+        _inactive_game_hwnds.add(h)
+    _inactive_game_hwnds.discard(hwnd)
+    _activated = key if _input_lock.held() else None
     now = time.monotonic()
     if _last_active_hwnd != hwnd or now - _last_active_at > ACTIVATE_REPEAT_S:
         time.sleep(ACTIVATE_SETTLE_S)      # the host needs a moment to switch (the user may have clicked a window)
     _last_active_hwnd, _last_active_at = hwnd, time.monotonic()
     return True
+
+
+def _reactivate(hwnd: int) -> None:
+    """Wake a window left marked inactive: WA_ACTIVE alone is ignored (live 2026-11-28: the other game window was
+    closed and every click on the remaining one was lost until it got inactive, then active)."""
+    _send_activate(hwnd, WA_INACTIVE, 0)
+    time.sleep(ACTIVATE_SETTLE_S)
+    _send_activate(hwnd, WA_ACTIVE, 0)
+    _inactive_game_hwnds.discard(hwnd)
+
+
+def wake_instance(win: GameWindow) -> None:
+    """For recovery: make sure `win` takes input again, whoever left it inactive (an earlier run too)."""
+    global _games_cache, _activated
+    hwnd = getattr(win, "hwnd", None)
+    if hwnd is None:
+        return
+    with _input_lock:
+        _games_cache = (0.0, [])
+        games = _game_hwnds()
+        if games == [hwnd]:
+            _reactivate(hwnd)
+        elif hwnd in games:
+            _activated = None
+            activate_instance(win)
 
 
 def restore_if_minimized(win: GameWindow, api=None, sleep=time.sleep) -> bool:
@@ -337,13 +420,21 @@ def hover_to(win: GameWindow, x: float, y: float) -> None:
     time.sleep(0.02)
 
 
-def click(win: GameWindow, x: float, y: float, hold_s: float = 0.08) -> None:
+STALE_INPUT_S = 1.0        # a longer wait for the channel: the screen the input was decided on may be gone
+
+
+def click(win: GameWindow, x: float, y: float, hold_s: float = 0.08) -> bool:
+    """Tap at (x, y). False if it was dropped: whatever was going to be tapped after it must not be."""
+    asked, nested = time.monotonic(), _input_lock.held()
     with _input_lock:                  # the press and the release of a tap must not be split by another window
+        if not nested and time.monotonic() - asked > STALE_INPUT_S:
+            return False               # another account held the channel: not posted blind, the caller looks again
         activate_instance(win)
         hover_to(win, x, y)
         post_mouse(win, "down", x, y)
         time.sleep(hold_s)
         post_mouse(win, "up", x, y)
+    return True
 
 
 def screen_to_rel(win: GameWindow, sx: int, sy: int) -> tuple[float, float] | None:

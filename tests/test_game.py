@@ -101,7 +101,7 @@ def test_storages_full_needs_all_and_never_guesses(tmp_path, monkeypatch):
     cases = ((True, True, True, True), (True, False, True, False), (False, True, True, False),
              (True, None, True, None), (None, False, True, False), (None, None, None, None),
              (True, True, False, False),     # dark elixir not full blocks the wait
-             (True, True, None, True))       # dark elixir unreadable / absent: gold and elixir decide
+             (True, True, None, None))       # dark elixir unreadable: unknown, not full
     for gold, elixir, dark, expected in cases:
         answers = iter((gold, elixir))
         monkeypatch.setattr(vision, "storage_full", lambda frame, region, hue=None: next(answers))
@@ -546,7 +546,7 @@ def test_deployment_zooms_the_camera_out_first(tmp_path, monkeypatch):
     g, _ = make(tmp_path, monkeypatch, "f004.png")
     done = []
     monkeypatch.setattr(game._Screen, "zoom_out", lambda self: done.append("zoom"))
-    monkeypatch.setattr(game.player, "play", lambda *a: done.append("play") or True)
+    monkeypatch.setattr(game.player, "play", lambda *a, **k: done.append("play") or True)
     assert g.play_deployment() is True and done == ["zoom", "play"]
 
 
@@ -573,3 +573,44 @@ def test_close_menu_closes_the_shop_left_open_over_the_village(tmp_path, monkeyp
     clicks.clear()
     current[0] = "village_no_menu"
     assert g.close_menu() is False and clicks == []
+
+
+def test_close_menu_closes_army_window_at_its_x(tmp_path, monkeypatch):
+    g, _ = make(tmp_path, monkeypatch, "f004.png")
+    clicks = []
+    monkeypatch.setattr(game.templates, "match", lambda frame, name, tpl_dir: name == "army_window")
+    monkeypatch.setattr(winctl, "click", lambda win, x, y: clicks.append((x, y)))
+    assert g.close_menu() is True
+    assert clicks == [game.ARMY_WINDOW_CLOSE]
+
+
+def test_drag_does_not_post_when_the_input_channel_is_busy(tmp_path, monkeypatch):
+    g, _ = make(tmp_path, monkeypatch, "f004.png")
+    g.stop.set()
+    checked = []
+    scr = game._Screen(g, lambda: checked.append("check"))
+
+    @contextlib.contextmanager
+    def unavailable(stop=None, poll=0.2):
+        yield False
+
+    monkeypatch.setattr(winctl, "exclusive_input", unavailable)
+    monkeypatch.setattr(winctl, "post_mouse", lambda *args: pytest.fail("blind drag posted"))
+    scr.drag(0.2, 0.2, 0.8, 0.8)
+    assert checked == ["check"]
+
+
+def test_upgrade_holds_the_input_channel_while_running(tmp_path, monkeypatch):
+    g, _ = make(tmp_path, monkeypatch, "f004.png")
+    calls = []
+
+    @contextlib.contextmanager
+    def held(stop=None, poll=0.2):
+        calls.append("enter")
+        yield True
+        calls.append("exit")
+
+    monkeypatch.setattr(winctl, "exclusive_input", held)
+    monkeypatch.setattr(game.upgrades, "upgrade_walls", lambda *args: calls.append("walls") or True)
+    assert g.upgrade("walls", lambda s: None, lambda: None) is True
+    assert calls == ["enter", "walls", "exit"]

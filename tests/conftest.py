@@ -1,6 +1,15 @@
 import tkinter as tk
 
 import pytest
+from cocmacro import winctl
+
+
+@pytest.fixture(autouse=True)
+def reset_winctl_input_state(monkeypatch):
+    """Keep activation state from leaking between tests."""
+    for name, value in (("_games_cache", (0.0, [])), ("_last_active_hwnd", 0), ("_last_active_at", 0.0),
+                        ("_inactive_game_hwnds", set()), ("_activated", None)):
+        monkeypatch.setattr(winctl, name, value)
 
 
 @pytest.fixture(scope="session")

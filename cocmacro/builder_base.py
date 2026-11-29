@@ -37,7 +37,11 @@ WAITING_MIN_SHARE = 0.4
 CARD_STRIP = (-0.024, -0.018, 0.889, 0.916)    # x offsets from the card centre, y from / to
 # The boat is only tapped here: above it lie the resource bars and the gem '+', around it the game's own buttons.
 BOAT_AREA = (0.13, 0.28, 0.90, 0.80)
-BOATS = ("boat", "boat_far")
+BOATS = ("boat", "boat_far", "boat_bb")
+# The elixir cart with its elixir bubble, and its body alone at two zooms: the bubble is not always drawn.
+CARTS = ("bb_cart", "bb_cart_body", "bb_cart_small")
+# Drags that leave the camera at a known place: to the bottom edge of the map (twice), then one step down.
+CAMERA_RESET = (((0.70, 0.75), (0.25, 0.15)), ((0.70, 0.75), (0.25, 0.15)), ((0.35, 0.30), (0.25, 0.75)))
 # Where a pan starts (scenery: a drag that starts on a building can open it) and ends, to uncover the boat / the cart.
 PAN_MAIN = ((0.88, 0.68), (0.95, 0.35))
 PAN_BB = ((0.15, 0.35), (0.15, 0.55))
@@ -74,8 +78,25 @@ def _boat(scr):
     return None
 
 
+def _reset_camera(scr, check, sleep) -> None:
+    """Drags add up from visit to visit until the boat and the cart are off screen (live: the Builder Base map goes
+    on upwards into its second area)."""
+    check()
+    scr.zoom_out()
+    for start, end in CAMERA_RESET:
+        check()
+        scr.drag(*start, *end)
+    sleep(1.5)
+
+
+def _cart(scr):
+    return next((at for at in map(scr.find, CARTS) if at is not None), None)
+
+
 def _sail(scr, arrive: str, pan, log, check, sleep) -> bool:
     """Tap the boat and wait for the other village (`arrive` is the template that proves it)."""
+    if arrive == "battle" and not scr.has("battle"):
+        _reset_camera(scr, check, sleep)
     for _ in range(SAIL_TRIES):
         check()
         if scr.has(arrive):
@@ -144,7 +165,8 @@ def _deploy(scr, slots: list[int], turn: int, check, sleep) -> int:
     if not _fighting(scr):
         return turn
     check()
-    scr.click(CARD_X[0], CARD_Y)                 # the hero: dropped, or its ability if it is already out
+    if scr.click(CARD_X[0], CARD_Y) is False:    # the hero: dropped, or its ability if it is already out
+        return turn                              # a tap that waited for the other account: look again first
     sleep(0.2)
     check()
     scr.click(*DROPS[turn % len(DROPS)])
@@ -154,7 +176,8 @@ def _deploy(scr, slots: list[int], turn: int, check, sleep) -> int:
             check()
             if not _fighting(scr):
                 return turn
-            scr.click(CARD_X[slot], CARD_Y)
+            if scr.click(CARD_X[slot], CARD_Y) is False:
+                return turn
             sleep(0.2)
             turn += 5                            # five points on: neighbours in the list are neighbours on the field
             check()
@@ -208,12 +231,13 @@ def attack(scr, cfg: Config, log, check, sleep) -> bool:
 
 
 def _collect_cart(scr, log, check, sleep) -> None:
-    cart = scr.find("bb_cart")
+    _reset_camera(scr, check, sleep)
+    cart = _cart(scr)
     if cart is None:
         check()
         scr.drag(*PAN_BB[0], *PAN_BB[1])
         sleep(POLL_S)
-        cart = scr.find("bb_cart")
+        cart = _cart(scr)
     if cart is None or cart[0] > 0.80:              # not seen, or under the resource bars
         return
     check()

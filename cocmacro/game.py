@@ -25,6 +25,7 @@ SHOP_CLOSE_AT = (0.968, 0.062)     # where the full-screen shop draws its red X
 STAR_BONUS_STEPS = 12     # chest taps + 'Continuar' presses at most (live: 3-4 taps, then one press)
 STAR_TAP_S, STAR_CONTINUE_S = 1.2, 2.0     # the chest shakes after a tap; the reward fades out after Continuar
 INACTIVITY_TEMPLATES = (("reload_inactive_title", 0.80), ("reload_inactive_body", 0.75))
+ARMY_WINDOW_CLOSE = (0.918, 0.137)
 
 
 GOLD_HUE, ELIXIR_HUE = (18, 40), (135, 175)   # OpenCV hue of the gold and elixir storage bars
@@ -43,8 +44,8 @@ class _Screen:
     def grab(self):
         return frames.grab(self.game.win)
 
-    def click(self, x: float, y: float) -> None:
-        winctl.click(self.game.win, x, y)
+    def click(self, x: float, y: float) -> bool:
+        return winctl.click(self.game.win, x, y)
 
     def zoom_out(self) -> None:
         """Wheel the camera out until the picture stops changing (it may be zooming or still moving)."""
@@ -67,14 +68,20 @@ class _Screen:
     def drag(self, x0: float, y0: float, x1: float, y1: float) -> None:
         """Press at (x0, y0), pull to (x1, y1) in small steps and release: scrolls the Construir list (a single
         jump is read as a tap by the game)."""
-        self.check()
-        steps = 15
-        winctl.post_mouse(self.game.win, "down", x0, y0)
-        for i in range(1, steps + 1):
-            time.sleep(0.03)
-            winctl.post_mouse(self.game.win, "move", x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps)
-        winctl.post_mouse(self.game.win, "up", x1, y1)
-        time.sleep(0.4)                         # the list keeps gliding for a moment after the release
+        asked = time.monotonic()
+        with winctl.exclusive_input(self.game.stop) as got:
+            if not got or time.monotonic() - asked > winctl.STALE_INPUT_S:   # a held routine never waits here
+                self.check()
+                return
+            winctl.activate_instance(self.game.win)
+            winctl.hover_to(self.game.win, x0, y0)
+            steps = 15
+            winctl.post_mouse(self.game.win, "down", x0, y0)
+            for i in range(1, steps + 1):
+                time.sleep(0.03)
+                winctl.post_mouse(self.game.win, "move", x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps)
+            winctl.post_mouse(self.game.win, "up", x1, y1)
+            time.sleep(0.4)                         # the list keeps gliding for a moment after the release
 
     def has(self, template: str) -> bool:
         return templates.match(self.grab(), template, self.game.tpl_dir)
@@ -128,6 +135,9 @@ class RealGame:
         The menu's X is pressed only where it really is (the corner is the gold bar when no menu is open and
         that opens the gem shop). True if a button was pressed."""
         frame = frames.grab(self.win)
+        if templates.match(frame, "army_window", self.tpl_dir):
+            winctl.click(self.win, *ARMY_WINDOW_CLOSE)
+            return True
         if self._has(frame, "goblin_dialog"):
             winctl.click(self.win, *self.cfg.buttons["goblin_close"])
             return True
@@ -246,6 +256,10 @@ class RealGame:
         with winctl.exclusive_input(self.stop) as got:
             if not got:                          # stopped while waiting for the other account
                 return True
+            point = self.reload_dialog()         # looked again: the wait may have changed the screen
+            if point is None:
+                return True
+            x, y = point
             for dx, dy in RELOAD_TAP_OFFSETS:
                 if self.stop.is_set():           # F8
                     return True
@@ -256,7 +270,7 @@ class RealGame:
                         return True
         return True
 
-    def click_button(self, name: str) -> None:
+    def click_button(self, name: str) -> bool:
         """Press a calibrated button. The same button pressed again within REPEAT_PRESS_S is pressed at a
         point a few pixels away: the host can ignore a tap that lands where the last one did (live: four
         presses of Siguiente in a row at one point did nothing, then a button elsewhere worked at once)."""
@@ -266,7 +280,7 @@ class RealGame:
         self._presses = self._presses + 1 if repeated else 0
         self._last_button, self._last_press_at = name, now
         dx, dy = PRESS_NUDGES[self._presses % len(PRESS_NUDGES)]
-        winctl.click(self.win, x + dx, y + dy)
+        return winctl.click(self.win, x + dx, y + dy)
 
     def read_resources(self) -> tuple[int | None, int | None]:
         frame = frames.grab(self.win)
@@ -289,34 +303,42 @@ class RealGame:
         return {"gold": gold, "elixir": elixir, "dark": dark}
 
     def storages_full(self) -> bool | None:
-        """Gold, elixir AND dark elixir storages full. A clear 'not full' wins over an unreadable one. The dark
-        elixir bar is optional only in config: with no `storage_dark` region it is ignored (gold and elixir decide)
-        and an unreadable bar (None) is ignored too. An account WITHOUT a dark elixir bar is not detected: the
-        region then shows other pixels and reads as 'not full', so such an account never waits on full storages."""
+        """Gold, elixir AND dark elixir storages full. A clear False wins; None on a configured dark bar means
+        unknown, not full. Dark is ignored when no `storage_dark` region is configured. An account WITHOUT a dark
+        elixir bar is not detected: the region shows other pixels and it never counts as full."""
         levels = self.storage_levels()
         gold, elixir, dark = levels["gold"], levels["elixir"], levels["dark"]
         if gold is False or elixir is False or dark is False:
             return False
+        if dark is None and self.cfg.regions.get("storage_dark") is not None:
+            return None
         return True if gold is True and elixir is True else None
 
     def free_slots(self) -> dict[str, int | None]:
         return upgrades.free_slots(_Screen(self), self.cfg)
 
     def upgrade(self, kind: str, log, check) -> bool:
-        scr = _Screen(self, check)
-        if kind == "walls":
-            return upgrades.upgrade_walls(scr, self.cfg, log, check, time.sleep)
-        if kind == "busy":
-            return upgrades.upgrade_busy(scr, self.cfg, log, check, time.sleep, heroes=self.cfg.prioritize_heroes)
-        if kind == "surplus":      # walls mode: cheapest permanent upgrades for every builder beyond the one reserved
-            return upgrades.upgrade_busy(scr, self.cfg, log, check, time.sleep,
-                                         only=("builders",), keep={"builders": 1})
-        return False
+        with winctl.exclusive_input(self.stop) as got:
+            if not got:
+                check()
+                return False
+            scr = _Screen(self, check)
+            if kind == "walls":
+                return upgrades.upgrade_walls(scr, self.cfg, log, check, time.sleep)
+            if kind == "busy":
+                return upgrades.upgrade_busy(scr, self.cfg, log, check, time.sleep, heroes=self.cfg.prioritize_heroes)
+            if kind == "surplus":      # walls mode: cheapest permanent upgrades for every builder beyond the one reserved
+                return upgrades.upgrade_busy(scr, self.cfg, log, check, time.sleep,
+                                             only=("builders",), keep={"builders": 1})
+            return False
 
     def farm_builder_base(self, log, check) -> str:
         """One farming visit to the Builder Base: 'ok', 'full' or 'failed'."""
         scr = _Screen(self, check)
         return builder_base.farm(scr, self.cfg, lambda: self.storage_levels()["gold"], log, check, time.sleep)
+
+    def wake(self) -> None:
+        winctl.wake_instance(self.win)
 
     def leave_builder_base(self, log, check) -> bool | None:
         """Sail home if the Builder Base is on screen. None if it was not, False if it could not get out."""
@@ -333,7 +355,11 @@ class RealGame:
             _Screen(self, check).zoom_out()
         except _Stopped:
             return False
-        return player.play(self.win, self.recording, self.stop)
+        def in_battle() -> bool:                  # 'Rendirse' or 'Terminar batalla', drawn while scouting too
+            frame = frames.grab(self.win)
+            return self._has(frame, "surrender") or self._has(frame, "end")
+
+        return player.play(self.win, self.recording, self.stop, in_battle=in_battle)
 
     def dump_debug(self, reason: str) -> None:
         """Save the full frame and the number crops of what could not be read (kept locally)."""
