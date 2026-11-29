@@ -144,7 +144,8 @@ def _deploy(scr, slots: list[int], turn: int, check, sleep) -> int:
     if not _fighting(scr):
         return turn
     check()
-    scr.click(CARD_X[0], CARD_Y)                 # the hero: dropped, or its ability if it is already out
+    if scr.click(CARD_X[0], CARD_Y) is False:    # the hero: dropped, or its ability if it is already out
+        return turn                              # a tap that waited for the other account: look again first
     sleep(0.2)
     check()
     scr.click(*DROPS[turn % len(DROPS)])
@@ -154,7 +155,8 @@ def _deploy(scr, slots: list[int], turn: int, check, sleep) -> int:
             check()
             if not _fighting(scr):
                 return turn
-            scr.click(CARD_X[slot], CARD_Y)
+            if scr.click(CARD_X[slot], CARD_Y) is False:
+                return turn
             sleep(0.2)
             turn += 5                            # five points on: neighbours in the list are neighbours on the field
             check()

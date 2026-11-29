@@ -973,6 +973,29 @@ def test_a_surrender_never_confirmed_is_stuck_not_the_end():
         bot._surrender()
 
 
+def test_a_dropped_atacar_closes_the_army_window_before_searching_again():
+    class Dropped(FakeGame):
+        army = False
+
+        def click_button(self, name):
+            if name == "attack" and "closed" not in self.clicks:
+                self.army = True
+                return False                         # waited for the other account: not posted
+            return super().click_button(name)
+
+        def close_menu(self):
+            if not self.army:
+                return False
+            self.army = False
+            self.clicks.append("closed")
+            return True
+
+    g = Dropped([])
+    bot, _, _ = make(g)
+    bot._open_search()
+    assert g.clicks == ["battle", "find", "closed", "battle", "find", "attack"]
+
+
 def test_a_search_that_never_starts_is_stuck_not_the_end():
     class Deaf(FakeGame):
         def click_button(self, name):

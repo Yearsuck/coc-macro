@@ -546,7 +546,7 @@ def test_deployment_zooms_the_camera_out_first(tmp_path, monkeypatch):
     g, _ = make(tmp_path, monkeypatch, "f004.png")
     done = []
     monkeypatch.setattr(game._Screen, "zoom_out", lambda self: done.append("zoom"))
-    monkeypatch.setattr(game.player, "play", lambda *a: done.append("play") or True)
+    monkeypatch.setattr(game.player, "play", lambda *a, **k: done.append("play") or True)
     assert g.play_deployment() is True and done == ["zoom", "play"]
 
 
@@ -573,3 +573,35 @@ def test_close_menu_closes_the_shop_left_open_over_the_village(tmp_path, monkeyp
     clicks.clear()
     current[0] = "village_no_menu"
     assert g.close_menu() is False and clicks == []
+
+
+def test_drag_does_not_post_when_the_input_channel_is_busy(tmp_path, monkeypatch):
+    g, _ = make(tmp_path, monkeypatch, "f004.png")
+    g.stop.set()
+    checked = []
+    scr = game._Screen(g, lambda: checked.append("check"))
+
+    @contextlib.contextmanager
+    def unavailable(stop=None, poll=0.2):
+        yield False
+
+    monkeypatch.setattr(winctl, "exclusive_input", unavailable)
+    monkeypatch.setattr(winctl, "post_mouse", lambda *args: pytest.fail("blind drag posted"))
+    scr.drag(0.2, 0.2, 0.8, 0.8)
+    assert checked == ["check"]
+
+
+def test_upgrade_holds_the_input_channel_while_running(tmp_path, monkeypatch):
+    g, _ = make(tmp_path, monkeypatch, "f004.png")
+    calls = []
+
+    @contextlib.contextmanager
+    def held(stop=None, poll=0.2):
+        calls.append("enter")
+        yield True
+        calls.append("exit")
+
+    monkeypatch.setattr(winctl, "exclusive_input", held)
+    monkeypatch.setattr(game.upgrades, "upgrade_walls", lambda *args: calls.append("walls") or True)
+    assert g.upgrade("walls", lambda s: None, lambda: None) is True
+    assert calls == ["enter", "walls", "exit"]

@@ -10,8 +10,11 @@ _CHUNK = 0.1
 
 
 def play(win, rec: Recording, stop: threading.Event, sleep=time.sleep,
-         post=winctl.post_mouse, post_wheel=winctl.post_wheel) -> bool:
+         post=winctl.post_mouse, post_wheel=winctl.post_wheel, in_battle=None) -> bool:
     """Returns False if stopped early. Never leaves the button pressed.
+    `in_battle()` is asked before the first event (the zoom-out before it may have waited for the channel) and
+    after any long wait for it: once the battle is over the rest of the replay is dropped (its taps would land on
+    the results screen or the village) and it returns True, as the battle ran.
 
     The shared input channel is held one GESTURE at a time (a press with its moves and release, or one wheel
     turn), not for the whole replay: a deployment is ~70 gestures of under 0.1 s with ~0.14 s between them, so the
@@ -23,6 +26,8 @@ def play(win, rec: Recording, stop: threading.Event, sleep=time.sleep,
     holding = False
     held = contextlib.ExitStack()
     try:
+        if in_battle and not in_battle():
+            return True
         for ev in rec.events:
             remaining = ev.dt
             while remaining > 1e-9:
@@ -36,9 +41,12 @@ def play(win, rec: Recording, stop: threading.Event, sleep=time.sleep,
                     post(win, "up", last[0], last[1])
                 return False
             if not holding:                                     # a new gesture starts: take the channel
+                asked = time.monotonic()
                 if not held.enter_context(winctl.exclusive_input(stop)):
                     return False                                # stopped while waiting for the other account
                 holding = True
+                if in_battle and time.monotonic() - asked > winctl.STALE_INPUT_S and not in_battle():
+                    return True
                 winctl.activate_instance(win)
             if ev.kind == "wheel":
                 post_wheel(win, ev.x, ev.y, ev.delta)

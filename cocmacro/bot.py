@@ -204,9 +204,9 @@ class Bot:
             self.sleep(POLL)
         raise _Stuck(f"Tiempo agotado esperando: {what}")
 
-    def _click(self, name: str) -> None:
+    def _click(self, name: str):
         self._check()
-        self.game.click_button(name)
+        return self.game.click_button(name)       # False: the tap was dropped
 
     def _stable_read(self) -> tuple[int, int]:
         """Two equal, valid reads in a row (counters may still be animating)."""
@@ -278,12 +278,17 @@ class Bot:
         (at most 3 times). Still loading a village (not the village, not scouting yet) is NOT retried."""
         for attempt in range(SEARCH_TRIES):
             self._reload_if_disconnected()
+            noticed = False
             for name in ("battle", "find", "attack"):
                 if name == "battle" and self._battle_menu_open():
                     continue                  # already open (a lost press left it there): go on from Buscar
-                self._click(name)
+                if self._click(name) is False:
+                    noticed = True            # dropped: the next button is not on screen without this one
+                    break
                 self.sleep(self.step_delay)
-            noticed = False
+            if noticed:
+                self._close_leftover_menu()   # a dropped 'Atacar' leaves the army window up: never tap over it
+                continue
             for _ in range(int(SEARCH_RETRY_S / POLL)):
                 self._check()
                 if self.game.screen_is("scout"):
@@ -662,6 +667,10 @@ class Bot:
         self._phase("recover")
         self.log(f"{reason}. Intento recuperar")
         self._dump("stuck")
+        if not self.dry_run:
+            wake = getattr(self.game, "wake", None)
+            if wake:
+                wake()
         for _ in range(RECOVER_STEPS):
             try:
                 self._check()

@@ -162,6 +162,10 @@ class _Sender:
 
     def __init__(self):
         self.sent = []
+        self.foreground = 1
+
+    def GetForegroundWindow(self):
+        return self.foreground
 
     def SendMessageTimeoutW(self, hwnd, msg, wparam, lparam, flags, timeout, result):
         self.sent.append((hwnd, msg, wparam, lparam))
@@ -183,6 +187,59 @@ def test_activating_an_instance_marks_it_active_and_the_others_inactive(monkeypa
     assert fake.sent == [(2, winctl.WM_ACTIVATE, winctl.WA_ACTIVE, 0),
                          (1, winctl.WM_ACTIVATE, winctl.WA_INACTIVE, 2),
                          (3, winctl.WM_ACTIVATE, winctl.WA_INACTIVE, 2)]
+
+
+def test_repeated_activation_inside_the_lock_session_is_suppressed(monkeypatch):
+    fake = _two_windows(monkeypatch, games=(1, 2))
+    fake.foreground = 1
+    with winctl._input_lock:
+        assert winctl.activate_instance(winctl.GameWindow(1, 10, 10)) is True
+        fake.sent.clear()
+        assert winctl.activate_instance(winctl.GameWindow(1, 10, 10)) is False
+        assert fake.sent == []
+
+
+def test_a_foreground_change_or_a_new_target_sends_activation_again(monkeypatch):
+    fake = _two_windows(monkeypatch, games=(1, 2))
+    with winctl._input_lock:
+        assert winctl.activate_instance(winctl.GameWindow(1, 10, 10)) is True
+        for foreground in (2, 77):                      # the user clicks the other game window, then another program
+            fake.foreground = foreground
+            assert winctl.activate_instance(winctl.GameWindow(1, 10, 10)) is True
+            assert winctl.activate_instance(winctl.GameWindow(1, 10, 10)) is False
+    with winctl._input_lock:
+        assert winctl.activate_instance(winctl.GameWindow(1, 10, 10)) is True
+        fake.sent.clear()
+        assert winctl.activate_instance(winctl.GameWindow(2, 10, 10)) is True
+        assert fake.sent
+
+
+@pytest.mark.parametrize("waited, posted", [(0.0, True), (winctl.STALE_INPUT_S + 1, False)])
+def test_a_tap_that_waited_long_for_the_channel_is_not_posted(monkeypatch, waited, posted):
+    _two_windows(monkeypatch, games=(1,))
+    kinds, clock = [], iter([0.0])
+    monkeypatch.setattr(winctl.time, "monotonic", lambda: next(clock, waited))
+    monkeypatch.setattr(winctl, "hover_to", lambda win, x, y: None)
+    monkeypatch.setattr(winctl, "post_mouse", lambda win, kind, x, y: kinds.append(kind))
+    assert winctl.click(winctl.GameWindow(1, 10, 10), 0.5, 0.5, hold_s=0) is posted
+    assert kinds == (["down", "up"] if posted else [])
+
+
+def test_marked_inactive_is_woken_only_when_it_is_last(monkeypatch):
+    fake = _two_windows(monkeypatch, games=(1,))
+    winctl._inactive_game_hwnds.add(1)
+    assert winctl.activate_instance(winctl.GameWindow(1, 10, 10)) is True
+    assert fake.sent == [(1, winctl.WM_ACTIVATE, winctl.WA_INACTIVE, 0),
+                         (1, winctl.WM_ACTIVATE, winctl.WA_ACTIVE, 0)]
+    fake.sent.clear()
+    assert winctl.activate_instance(winctl.GameWindow(1, 10, 10)) is False
+    assert fake.sent == []
+
+
+def test_recovery_wakes_a_lone_window_this_process_never_marked(monkeypatch):
+    fake = _two_windows(monkeypatch, games=(1,))
+    winctl.wake_instance(winctl.GameWindow(1, 10, 10))
+    assert [s[2] for s in fake.sent] == [winctl.WA_INACTIVE, winctl.WA_ACTIVE]
 
 
 def test_a_single_game_window_or_a_stranger_is_left_alone(monkeypatch):
