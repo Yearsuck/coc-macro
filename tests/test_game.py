@@ -575,6 +575,15 @@ def test_close_menu_closes_the_shop_left_open_over_the_village(tmp_path, monkeyp
     assert g.close_menu() is False and clicks == []
 
 
+def test_close_menu_closes_army_window_at_its_x(tmp_path, monkeypatch):
+    g, _ = make(tmp_path, monkeypatch, "f004.png")
+    clicks = []
+    monkeypatch.setattr(game.templates, "match", lambda frame, name, tpl_dir: name == "army_window")
+    monkeypatch.setattr(winctl, "click", lambda win, x, y: clicks.append((x, y)))
+    assert g.close_menu() is True
+    assert clicks == [game.ARMY_WINDOW_CLOSE]
+
+
 def test_drag_does_not_post_when_the_input_channel_is_busy(tmp_path, monkeypatch):
     g, _ = make(tmp_path, monkeypatch, "f004.png")
     g.stop.set()

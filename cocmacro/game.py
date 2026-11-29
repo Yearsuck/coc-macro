@@ -25,6 +25,7 @@ SHOP_CLOSE_AT = (0.968, 0.062)     # where the full-screen shop draws its red X
 STAR_BONUS_STEPS = 12     # chest taps + 'Continuar' presses at most (live: 3-4 taps, then one press)
 STAR_TAP_S, STAR_CONTINUE_S = 1.2, 2.0     # the chest shakes after a tap; the reward fades out after Continuar
 INACTIVITY_TEMPLATES = (("reload_inactive_title", 0.80), ("reload_inactive_body", 0.75))
+ARMY_WINDOW_CLOSE = (0.918, 0.137)
 
 
 GOLD_HUE, ELIXIR_HUE = (18, 40), (135, 175)   # OpenCV hue of the gold and elixir storage bars
@@ -134,6 +135,9 @@ class RealGame:
         The menu's X is pressed only where it really is (the corner is the gold bar when no menu is open and
         that opens the gem shop). True if a button was pressed."""
         frame = frames.grab(self.win)
+        if templates.match(frame, "army_window", self.tpl_dir):
+            winctl.click(self.win, *ARMY_WINDOW_CLOSE)
+            return True
         if self._has(frame, "goblin_dialog"):
             winctl.click(self.win, *self.cfg.buttons["goblin_close"])
             return True

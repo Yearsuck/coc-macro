@@ -103,7 +103,9 @@ def find_all(frame: np.ndarray, name: str, dir: Path, threshold: float | None = 
 POS_TOL = 0.05
 # The tab header of the Batalla menu is always at the top of the panel: matched anywhere else it is something else.
 BATTLE_MENU_AT = (0.18, 0.065)
+ARMY_WINDOW_AT = (0.233, 0.145)     # title of the army window ('Mi ejercito'): its X is pressed blind, so only here
 ALTERNATIVES = {"battle_menu": ((("battle_menu", BATTLE_MENU_AT),),),
+                "army_window": ((("army_window", ARMY_WINDOW_AT),),),
                 "upgrade_window": ((("upgrade_window", None),),
                                    (("upgrade_window_x", (0.883, 0.077)), ("upgrade_window_confirm", (0.700, 0.833))))}
 

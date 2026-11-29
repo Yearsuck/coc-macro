@@ -22,6 +22,15 @@ def test_match_missing_template_is_false(tmp_path):
     assert templates.match(noise(1), "nada", tmp_path) is False
 
 
+def test_the_army_window_title_counts_only_where_the_window_draws_it(tmp_path):
+    title = noise(9, 32, 135)
+    templates.save_template("army_window", title, (0.5, 0.5), (1.0, 1.0), tmp_path)
+    for x, y, seen in ((235, 90, True), (700, 400, False)):
+        frame = np.full((729, 1296, 3), 127, dtype=np.uint8)
+        frame[y:y + 32, x:x + 135] = title
+        assert templates.match(frame, "army_window", tmp_path) is seen
+
+
 def test_live_lower_thresholds_and_strict_names():
     assert templates.threshold_for("wall_panel") == 0.68
     assert templates.threshold_for("wall_take_one") == 0.70
