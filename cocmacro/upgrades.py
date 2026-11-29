@@ -13,6 +13,7 @@ CLICK_DELAY = 0.4
 # printed again below it, struck through by a RED line that read as 'cannot pay' (live: 'No hay recursos para la
 # primera mejora' with 31 500 of 29 500 000 gold). Configs saved before keep the taller region, so it is cut here.
 UPGRADE_COST_MAX_Y = 0.885
+PRICE_INSET_X = 0.008
 
 
 def _price_region(cfg: Config) -> tuple[float, float, float, float]:
@@ -212,7 +213,8 @@ def _upgrade_selected_walls(scr: Screen, cfg: Config, resource: str, log, check,
             return False
         shift, take = coin[0] - COIN_DX - cfg.buttons["wall_up_gold"][0], found
         x0, y0, x1, y1 = cfg.regions[f"wall_cost_{resource}"]
-        cost_region = (x0 + shift, y0, x1 + shift, y1)
+        inset = min(PRICE_INSET_X, (x1 - x0) * 0.1)
+        cost_region = (x0 + shift + inset, y0, x1 + shift - inset, y1)
         return True
 
     if not measure():

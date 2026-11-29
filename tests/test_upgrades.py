@@ -143,6 +143,11 @@ def _nop_sleep(_s):
     pass
 
 
+def _inside(region, configured) -> bool:
+    """The price is read on a strip inside its configured region (narrowed at both sides)."""
+    return region[1] == configured[1] and configured[0] <= region[0] and region[2] <= configured[2]
+
+
 # ── upgrade_walls tests ─────────────────────────────────────────────
 
 
@@ -153,7 +158,7 @@ def test_walls_normal_upgrade_both_resources(monkeypatch):
 
     def cost_tracker(_frame, region):
         for res in ("gold", "elixir"):
-            if region == cfg.regions[f"wall_cost_{res}"]:
+            if _inside(region, cfg.regions[f"wall_cost_{res}"]):
                 counters[res] += 1
                 # Calls: 1=after add1#1, 2=after add1#2, 3=after add1#3 -> True here
                 # 4=after remove -> False (affordable again)
@@ -1029,7 +1034,9 @@ def test_walls_bar_with_a_sixth_button_moves_every_click_half_a_pitch_left(monke
         x, y = cfg.buttons[name]
         assert any(abs(cx - (x + shift)) < 0.001 and abs(cy - y) < 0.001 for cx, cy in scr.clicks), name
     gold = cfg.regions["wall_cost_gold"]
-    assert any(abs(r[0] - (gold[0] + shift)) < 0.001 and abs(r[2] - (gold[2] + shift)) < 0.001 for r in regions)
+    inset = min(upgrades.PRICE_INSET_X, (gold[2] - gold[0]) * 0.1)
+    assert any(abs(r[0] - (gold[0] + shift + inset)) < 0.001
+               and abs(r[2] - (gold[2] + shift - inset)) < 0.001 for r in regions)
     assert (0.5, 0.9) in scr.clicks                   # the Vale button is found on screen: never shifted
 
 
@@ -1039,7 +1046,9 @@ def test_walls_bar_in_its_calibrated_place_is_not_moved(monkeypatch):
     cfg, scr, regions = _run_walls_with_panel_at(monkeypatch, cfg0.buttons["wall_more"][0] - WALL_BAR_PITCH + 0.004)
     x, y = cfg.buttons["wall_more"]
     assert (x, y) in scr.clicks
-    assert cfg.regions["wall_cost_gold"] in regions
+    gold = cfg.regions["wall_cost_gold"]
+    inset = min(upgrades.PRICE_INSET_X, (gold[2] - gold[0]) * 0.1)
+    assert (gold[0] + inset, gold[1], gold[2] - inset, gold[3]) in regions
 
 
 def test_walls_bar_found_somewhere_absurd_is_not_trusted(monkeypatch):
@@ -1333,7 +1342,7 @@ def _cost_tracker(monkeypatch, cfg):
 
     def tracker(_frame, region):
         for res in counters:
-            if region == cfg.regions[f"wall_cost_{res}"]:
+            if _inside(region, cfg.regions[f"wall_cost_{res}"]):
                 counters[res] += 1
                 return counters[res] == 3
         return False
