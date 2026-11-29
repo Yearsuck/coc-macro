@@ -158,7 +158,7 @@ Select what the bot does in the village between attacks:
 ### Additional Rule Options
 
 - **`Parar si los depositos estan llenos` (`stop_when_full`)**:
-  Monitors the visual fill level of your gold and elixir storage bars at the top right of the village screen. If both storages are full, attacks pause until resources are spent. In `busy` mode the bot uses free builders to spend resources before resuming attacks. In `walls` mode the option only adds a wait when **everything** is full and the walls could not be upgraded: the mode already stops attacking to upgrade walls as soon as the gold or the elixir storage is full, and it no longer runs the wall routine before every attack.
+  Monitors the visual fill level of your gold and elixir storage bars at the top right of the village screen. If both storages are full, attacks pause until resources are spent. A configured dark elixir bar is unknown rather than full when it cannot be read. In `busy` mode the bot uses free builders to spend resources before resuming attacks. In `walls` mode the option only adds a wait when **everything** is full and the walls could not be upgraded: the mode already stops attacking to upgrade walls as soon as the gold or the elixir storage is full, and it no longer runs the wall routine before every attack.
 - **`Heroes primero (modo Mejorar lo mas barato)` (`prioritize_heroes`)**:
   Only shown in the `Mejorar lo mas barato` mode, the only one it affects. Under the `Entre ataques` selector a line says what the chosen mode does. In `busy` mode, the bot checks the `Heroe` (Hero) filter on the builders tab first. If a hero upgrade is affordable, it upgrades the hero before falling back to general buildings.
 - **`Solo simular (no pulsa nada)` (session only, not saved)**:

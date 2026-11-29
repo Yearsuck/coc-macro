@@ -303,14 +303,15 @@ class RealGame:
         return {"gold": gold, "elixir": elixir, "dark": dark}
 
     def storages_full(self) -> bool | None:
-        """Gold, elixir AND dark elixir storages full. A clear 'not full' wins over an unreadable one. The dark
-        elixir bar is optional only in config: with no `storage_dark` region it is ignored (gold and elixir decide)
-        and an unreadable bar (None) is ignored too. An account WITHOUT a dark elixir bar is not detected: the
-        region then shows other pixels and reads as 'not full', so such an account never waits on full storages."""
+        """Gold, elixir AND dark elixir storages full. A clear False wins; None on a configured dark bar means
+        unknown, not full. Dark is ignored when no `storage_dark` region is configured. An account WITHOUT a dark
+        elixir bar is not detected: the region shows other pixels and it never counts as full."""
         levels = self.storage_levels()
         gold, elixir, dark = levels["gold"], levels["elixir"], levels["dark"]
         if gold is False or elixir is False or dark is False:
             return False
+        if dark is None and self.cfg.regions.get("storage_dark") is not None:
+            return None
         return True if gold is True and elixir is True else None
 
     def free_slots(self) -> dict[str, int | None]:

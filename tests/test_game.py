@@ -101,7 +101,7 @@ def test_storages_full_needs_all_and_never_guesses(tmp_path, monkeypatch):
     cases = ((True, True, True, True), (True, False, True, False), (False, True, True, False),
              (True, None, True, None), (None, False, True, False), (None, None, None, None),
              (True, True, False, False),     # dark elixir not full blocks the wait
-             (True, True, None, True))       # dark elixir unreadable / absent: gold and elixir decide
+             (True, True, None, None))       # dark elixir unreadable: unknown, not full
     for gold, elixir, dark, expected in cases:
         answers = iter((gold, elixir))
         monkeypatch.setattr(vision, "storage_full", lambda frame, region, hue=None: next(answers))
