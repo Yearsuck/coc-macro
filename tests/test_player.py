@@ -198,3 +198,15 @@ def test_the_first_press_and_a_repeated_spot_get_a_pointer_move_first_in_product
     player.play(object(), rec, threading.Event(), sleep=lambda s: None, post=fake, post_wheel=lambda *a: None)
     kinds = [k for k, *_ in seen]
     assert kinds == ["hover", "down", "up", "hover", "down", "up", "down", "up"]    # not before the press at a NEW spot
+
+
+@pytest.mark.parametrize("answers, waited", [((False,), 0.0),            # over before the replay starts
+                                             ((True, False), 1.0)])      # over during a long wait for the channel
+def test_a_replay_is_dropped_once_the_battle_is_over(monkeypatch, answers, waited):
+    from cocmacro import winctl
+    posted, clock, battle = [], iter([0.0]), iter(answers)
+    monkeypatch.setattr(player.time, "monotonic", lambda: next(clock, winctl.STALE_INPUT_S + waited))
+    monkeypatch.setattr(winctl, "activate_instance", lambda win: None)
+    assert player.play(object(), _rec(), threading.Event(), sleep=lambda s: None,
+                       post=lambda *a: posted.append(a), in_battle=lambda: next(battle)) is True
+    assert posted == []
