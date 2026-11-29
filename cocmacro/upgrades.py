@@ -31,8 +31,9 @@ COIN_DX = 0.028           # the coin of the gold price sits at the top right of 
 WALL_BAR_Y_TOL = 0.06     # 'Marcar fila' must be found on the bar's row, or it is another icon
 DROP_X_TOL = 0.015        # the elixir drop sits one button right of the gold coin
 WALL_BAR_LOOKS = 3        # looks at the screen to measure the bar before giving up and trusting the calibration
-# 'Eliminar muro' is red while there is no wall to take off and white once two or more are marked
-WALL_TAKE_ONE = ("wall_take_one", "wall_take_one_on")
+# 'Eliminar muro' is red while there is no wall to take off and white once two or more are marked. A small game window
+# draws the label differently once upscaled (client 951x535: 0.58-0.75 on the large-window crops, 0.94-0.97 on its own).
+WALL_TAKE_ONE = ("wall_take_one", "wall_take_one_on", "wall_take_one_small", "wall_take_one_on_small")
 ITEM_MARGIN = 0.012       # a click this close to the blue item button counts as on it (the gap between buttons is 0.007)
 
 

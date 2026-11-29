@@ -22,6 +22,15 @@ def test_match_missing_template_is_false(tmp_path):
     assert templates.match(noise(1), "nada", tmp_path) is False
 
 
+def test_live_lower_thresholds_and_strict_names():
+    assert templates.threshold_for("wall_panel") == 0.68
+    assert templates.threshold_for("wall_take_one") == 0.70
+    assert templates.threshold_for("boat") == 0.70
+    assert templates.threshold_for("boat_far") == 0.63
+    assert templates.threshold_for("filter_gold") == templates.STRICT
+    assert templates.threshold_for("ordinary_button") == 0.75
+
+
 def _price_case(tmp_path, name):
     """Same button label, different price line (bottom ~45% of the crop)."""
     saved = noise(7)
@@ -65,7 +74,7 @@ def test_a_softer_render_of_the_same_button_still_matches(tmp_path):
 def test_shipped_buttons_are_never_taken_for_each_other():
     """The threshold is low enough to tolerate soft renders only if the look-alike buttons stay far apart."""
     import cv2
-    from cocmacro import defaults
+    from cocmacro import builder_base, defaults
     from cocmacro.upgrades import WALL_TAKE_ONE
     imgs = {p.stem: cv2.imread(str(p)) for p in defaults.DIR.glob("*.png")}
     for a, ta in imgs.items():
@@ -73,6 +82,8 @@ def test_shipped_buttons_are_never_taken_for_each_other():
             if a == b or ta.shape[0] > tb.shape[0] + 12 or ta.shape[1] > tb.shape[1] + 12:
                 continue
             if {a, b} <= set(WALL_TAKE_ONE):                      # one button in its two colours: either may match
+                continue
+            if {a, b} <= set(builder_base.BOATS):                 # one boat in its three drawings: all are tapped
                 continue
             if {a, b} == {"back", "bb_back"}:        # both villages' 'Volver'; the Builder Base also asks for its banner
                 continue

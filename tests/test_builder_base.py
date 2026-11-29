@@ -62,7 +62,11 @@ class World:
     def find(self, name):
         if name == "boat":
             return self.boat if self.at in ("main", "bb") and name == "boat" else None
-        if name == "bb_cart":
+        if name in ("bb_cart", "bb_cart_body", "bb_cart_small"):
+            if name == "bb_cart_small":
+                return (0.67, 0.13) if getattr(self, "small_cart", False) and self.at == "bb" else None
+            if getattr(self, "small_cart", False):
+                return None
             return (0.67, 0.13) if self.at == "bb" else None
         if not self.has(name):
             return None
@@ -116,6 +120,13 @@ def test_a_boat_under_the_resource_bars_is_not_pressed():
     """Live: in the Builder Base the boat can sit under the gem '+'; the camera is moved first."""
     world = World(boat=(0.86, 0.18))
     assert _farm(world, full=lambda: True) == "full" and (0.86, 0.18) not in world.clicks and world.drags >= 1
+
+
+def test_cart_is_found_when_only_small_template_matches():
+    world = World()
+    world.small_cart = True
+    assert _farm(world, full=lambda: True) == "full"
+    assert (0.67, 0.13) in world.clicks
 
 
 def test_drop_points_never_reach_the_potion_buttons_or_the_battle_hud():

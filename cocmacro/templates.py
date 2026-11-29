@@ -53,10 +53,17 @@ STRICT_NAMES = {"filter_permanent", "filter_permanent_on", "filter_cost_min", "f
                 # wall row and <= 0.80 on any other name
                 "filter_gold", "filter_gold_on", "filter_elixir", "filter_elixir_on", "filter_dark", "filter_dark_on",
                 "wall_row_name"}
+LOWER_CUTS = {
+    "wall_take_one": 0.70,
+    "wall_panel": 0.68,
+    "boat": 0.70,
+    "boat_bb": 0.70,
+    "boat_far": 0.63,
+}
 
 
 def threshold_for(name: str) -> float:
-    return STRICT if name in STRICT_NAMES else THRESHOLD
+    return STRICT if name in STRICT_NAMES else LOWER_CUTS.get(name, THRESHOLD)
 
 
 def find_all(frame: np.ndarray, name: str, dir: Path, threshold: float | None = None) -> list[tuple[float, float]]:
