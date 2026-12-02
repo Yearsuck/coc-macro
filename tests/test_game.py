@@ -3,6 +3,7 @@ import threading
 from pathlib import Path
 
 import cv2
+import numpy as np
 import pytest
 
 from cocmacro import config, game, templates, winctl
@@ -614,3 +615,10 @@ def test_upgrade_holds_the_input_channel_while_running(tmp_path, monkeypatch):
     monkeypatch.setattr(game.upgrades, "upgrade_walls", lambda *args: calls.append("walls") or True)
     assert g.upgrade("walls", lambda s: None, lambda: None) is True
     assert calls == ["enter", "walls", "exit"]
+
+
+def test_a_battle_poll_takes_one_capture(monkeypatch, tmp_path):
+    grabs = []
+    monkeypatch.setattr(game.frames, "grab", lambda win: grabs.append(1) or np.zeros((729, 1296, 3), np.uint8))
+    g = game.RealGame(None, config.Config(), None, threading.Event(), tmp_path)
+    assert g.read_battle() == (False, None, None) and len(grabs) == 1

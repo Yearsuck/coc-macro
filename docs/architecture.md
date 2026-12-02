@@ -149,7 +149,7 @@ The codebase in `cocmacro/` is divided into cohesive module groups. Every module
   - *`decisions:should_attack`*: Returns `True` if and only if both gold and elixir are strictly greater than their configured minimums (`cfg.gold_min` and `cfg.elixir_min`). If either reading is `None`, returns `False`.
   - *`decisions:should_surrender`*: Returns `True` if damage percentage exceeds `cfg.surrender_pct` OR if the remaining battle time is strictly below `cfg.surrender_time_s` (when time rule is enabled).
 - **`cocmacro/bot.py`**: Core automation state machine.
-  - *State Machine (`bot:Bot`)*: Runs in a dedicated background worker thread. Cycles through phases: `search` → `evaluate` → `deploy` → `watch` → `surrender` → `back`; the `upgrade` phase (between-attack upgrade modes) runs first, before each search.
+  - *State Machine (`bot:Bot`)*: Runs in a dedicated background worker thread.  A battle poll reads one capture (`game:read_battle`); surrendering by damage needs two polls over the threshold, and readings above 100 are ignored. Cycles through phases: `search` → `evaluate` → `deploy` → `watch` → `surrender` → `back`; the `upgrade` phase (between-attack upgrade modes) runs first, before each search.
   - *Decoupled Protocol (`bot:Game`)*: Defines the interface required by the bot (`screen_is`, `click_button`, `read_resources`, `read_damage`, `read_time_left`, `play_deployment`, `reload_if_disconnected`, etc.), enabling unit testing with `FakeGame` without OS dependencies.
   - *Safe Reading & Retries (`bot:_stable_read`)*: Requires two consecutive matching reads separated by `READ_GAP = 0.4s` to avoid reading during number roll animations. A village that cannot be read is given up after `MAX_READ_TRIES = 4` tries (about 3 s) and skipped; after `unreadable_limit = 5` consecutive unreadable villages the cycle raises `_Stuck` (debug frames are dumped) and the main loop recovers and searches again.
   - *Dialog Recovery (`bot:_reload_if_disconnected`, `game:reload_dialog`, `vision:native_dialog`)*: Detects the "disconnected due to inactivity" dialog by its text, and any other Android dialog of the same family by shape (flat dark box, pale-blue text button), presses its button and waits up to 300 seconds for the village to reload. Checked between attacks and every 5 s while waiting.
@@ -211,7 +211,7 @@ The codebase in `cocmacro/` is divided into cohesive module groups. Every module
   - *Palette & Components (`theme:card`, `theme:label`, `theme:button`, `theme:entry`, `theme:apply_ttk_style`)*: Dark theme color palette (dark background `#14181f`, card background `#1d232d`, gold accent `#f2c14e`, green `#238636`, danger `#c93c37`). Configures TTK styles for dark Comboboxes and Scrollbars.
 - **`cocmacro/__main__.py`**: Application entry point.
   - Calls `cocmacro.gui.main()`, which verifies the Supercell warning acceptance flag (`data/accepted.flag`) before starting the Tk event loop.
-- **`cocmacro/__init__.py`**: Package initialization exposing `__version__ = "0.15.0"`.
+- **`cocmacro/__init__.py`**: Package initialization exposing `__version__ = "0.15.1"`.
 
 ### 2.7 Updater and Preflight
 - **`cocmacro/preflight.py`**: Launch readiness verification.
