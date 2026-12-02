@@ -74,7 +74,7 @@ def setup_steps(missing: list[str], deployment_ok: bool) -> list[dict]:
     ]
 
 
-MODES = [("none", "Solo atacar"), ("walls", "Mejorar muros"), ("busy", "Mejorar lo mas barato")]
+MODES = [("none", "Solo atacar"), ("walls", "Mejorar muros"), ("night", "Solo aldea nocturna"), ("busy", "Mejorar lo mas barato")]
 
 
 def mode_label(mode: str) -> str:
@@ -89,6 +89,7 @@ MODE_HELP = {
     "none": "Solo ataca: no gasta recursos entre ataques.",
     "walls": "Ataca hasta llenar oro o elixir, mejora muros con los dos y vuelve a atacar. "
              "Mientras no hay constructor libre, farmea en la aldea pequena.",
+    "night": "Solo farmea la aldea pequena: ataca, recoge el carro y vuelve. Para al llenarse su oro.",
     "busy": "Antes de cada ataque usa cada constructor, investigador o mascota libre en la mejora mas barata.",
 }
 
