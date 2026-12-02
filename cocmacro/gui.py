@@ -880,7 +880,7 @@ class AccountPanel(tk.Frame):
                                on_phase=lambda p: self.q.put(("phase", p)),
                                on_reading=lambda r: self.q.put(("reading", r)))
             self.log("Simulacion (no pulsa nada)" if dry else "Empezando bucle de ataques (F8 para parar)")
-            if dry:
+            if dry and self.cfg.mode != "night":
                 self.bot.run_once()
             else:
                 self.bot.run()

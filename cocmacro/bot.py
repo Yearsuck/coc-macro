@@ -751,10 +751,54 @@ class Bot:
             self.log(str(self._last_stuck))
             return False
 
+    def _night_loop(self) -> None:
+        """Night village mode: visit the Builder Base over and over, never the main village. Ends when its gold
+        storage is full, when visits keep failing, or on stop (F8 is the only stop if the gold bar is never read
+        as full); a stuck step is recovered from like in run()."""
+        recoveries = 0
+        while not self.stop.is_set():
+            try:
+                self._reload_if_disconnected()
+                self._leave_builder_base()
+                self._leave_results()
+                if not self.dry_run:
+                    self._close_leftover_menu()
+                spent = self._farm_builder_base()
+                if self._farm_off:
+                    self.log("Aldea pequena terminada: paro" if spent else "Paro: la aldea pequena no responde")
+                    return
+                if not spent and not self._farm_failures:
+                    self.log("No puedo ir a la aldea pequena: paro")
+                    return
+                recoveries = 0
+                continue
+            except _Stuck as e:
+                self.log(str(e))
+                stuck = e
+            except (_Abort, WindowNotFound, WindowMinimized) as e:
+                self.log(str(e))
+                return
+            except Exception as e:
+                stuck = _Stuck(f"Error inesperado: {e!r}")
+                self.log(str(stuck))
+            if self.dry_run:
+                return
+            recoveries += 1
+            self.recoveries_done += 1
+            try:
+                self._recover(str(stuck))
+                self._nap(min(RECOVER_PAUSE_S * recoveries, RECOVER_PAUSE_MAX_S))
+            except (_Abort, WindowNotFound, WindowMinimized) as e:
+                self.log(str(e))
+                return
+
     def run(self) -> None:
         """Attack until stopped. Only F8 / Stop or a lost window end the run: a step that got stuck is
         recovered from (back to the village) and the loop goes on, pausing longer after each recovery in a row
         so a broken screen is not hammered."""
+        if self.cfg.mode == "night":
+            self._night_loop()
+            return
         recoveries = 0
         while not self.stop.is_set():
             stuck: _Stuck | None = None

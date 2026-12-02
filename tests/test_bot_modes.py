@@ -1009,3 +1009,21 @@ def test_a_disconnection_during_a_visit_is_not_a_farming_failure():
     bot = Bot(g, config.Config(mode="walls"), lambda m: None, threading.Event(), sleep=lambda s: None)
     bot.spend_free_slots()
     assert bot._farm_failures == 0 and "walls" in g.kinds
+
+
+@pytest.mark.parametrize("results, visits, last", [(["ok", "ok", "full"], 3, "terminada"),   # until the gold is full
+                                                   (["failed"] * 5, 3, "no responde")])      # three failures in a row
+def test_night_mode_only_visits_the_builder_base_and_stops_when_done(results, visits, last):
+    g = BoatGame(results)
+    logs = []
+    bot = Bot(g, config.Config(mode="night"), logs.append, threading.Event(), sleep=lambda s: None)
+    bot.run()
+    assert g.visits == visits and g.kinds == [] and bot.attacks_done == 0
+    assert last in logs[-1]
+
+
+def test_night_mode_simulation_stops_without_visiting():
+    g = BoatGame(["ok"])
+    bot = Bot(g, config.Config(mode="night"), lambda m: None, threading.Event(), sleep=lambda s: None, dry_run=True)
+    bot.run()
+    assert g.visits == 0
