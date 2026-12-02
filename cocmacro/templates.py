@@ -1,4 +1,5 @@
 """Screen detection by template matching (button crops saved during calibration)."""
+from functools import lru_cache
 from pathlib import Path
 
 import cv2
@@ -27,15 +28,28 @@ def save_template(name: str, frame: np.ndarray, center: tuple[float, float],
 THRESHOLD = 0.75
 
 
-def score(frame: np.ndarray, name: str, dir: Path) -> tuple[float, tuple[float, float]] | None:
-    """Best match of the saved button on the frame: (similarity 0-1, relative centre). None if unusable."""
+@lru_cache(maxsize=256)
+def _read(path: str, mtime_ns: int, size: int) -> np.ndarray | None:
+    return cv2.imread(path)
+
+
+def _load(name: str, dir: Path) -> np.ndarray | None:
+    """The saved image, read from disk only when the file changes (a calibration rewrites it)."""
     p = _path(name, dir)
-    if not p.exists():
+    try:
+        st = p.stat()
+    except OSError:
         return None
-    tpl = cv2.imread(str(p))
+    tpl = _read(str(p), st.st_mtime_ns, st.st_size)
     keep = LABEL_ONLY.get(name)
     if keep and tpl is not None:
         tpl = tpl[: max(8, int(tpl.shape[0] * keep))]
+    return tpl
+
+
+def score(frame: np.ndarray, name: str, dir: Path) -> tuple[float, tuple[float, float]] | None:
+    """Best match of the saved button on the frame: (similarity 0-1, relative centre). None if unusable."""
+    tpl = _load(name, dir)
     if tpl is None or tpl.shape[0] > frame.shape[0] or tpl.shape[1] > frame.shape[1]:
         return None
     res = cv2.matchTemplate(frame, tpl, cv2.TM_CCOEFF_NORMED)
@@ -70,13 +84,7 @@ def find_all(frame: np.ndarray, name: str, dir: Path, threshold: float | None = 
     """Every place where the saved image matches, as relative centres sorted top to bottom (a list shows the same
     word on many rows, `score` only gives the best one). A hit silences the pixels around it, which also score
     high: within half the template's height vertically and half its width horizontally."""
-    p = _path(name, dir)
-    if not p.exists():
-        return []
-    tpl = cv2.imread(str(p))
-    keep = LABEL_ONLY.get(name)
-    if keep and tpl is not None:
-        tpl = tpl[: max(8, int(tpl.shape[0] * keep))]
+    tpl = _load(name, dir)
     if tpl is None or tpl.shape[0] > frame.shape[0] or tpl.shape[1] > frame.shape[1]:
         return []
     cut = threshold if threshold is not None else threshold_for(name)
