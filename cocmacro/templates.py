@@ -23,6 +23,7 @@ def save_template(name: str, frame: np.ndarray, center: tuple[float, float],
     y0, y1 = max(0, int(cy - th / 2)), min(h, int(cy + th / 2))
     Path(dir).mkdir(parents=True, exist_ok=True)
     cv2.imwrite(str(_path(name, dir)), frame[y0:y1, x0:x1])
+    _read.cache_clear()          # a rewrite within the file system's time resolution would look unchanged
 
 
 THRESHOLD = 0.75

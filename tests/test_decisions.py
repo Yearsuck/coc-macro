@@ -32,3 +32,7 @@ def test_time_rule_can_be_disabled():
     cfg = config.Config(surrender_time_s=0)
     assert decisions.should_surrender(10, cfg, time_left=5) is False
     assert decisions.should_surrender(60, cfg, time_left=5) is True      # % rule still on
+
+
+def test_damage_above_100_is_a_misread():
+    assert decisions.should_surrender(700, CFG) is False and decisions.valid_damage(100) == 100
