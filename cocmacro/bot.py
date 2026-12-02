@@ -19,6 +19,7 @@ STORAGE_SETTLE = 0.6      # seconds for the HUD to settle after a window closes,
 STORAGE_READ_GAP = 0.4   # seconds between the readings of the storage bars
 MAX_SPEND_ROUNDS = 10    # upgrade routines run back to back before an attack
 FAIL_WAIT_S = 30         # pause after an upgrade routine that did nothing, before trying again
+DAMAGE_CONFIRM = 2        # battle polls in a row over the % threshold before surrendering
 UNREADABLE_LIMIT = 5   # villages in a row whose loot cannot be read before giving up
 RELOAD_WAIT_S = 300      # seconds to wait for the village after reloading (it can open a live replay of an attack, ~3 min)
 RELOAD_TRIES = 3         # presses of VOLVER A CARGAR before giving up
@@ -371,19 +372,18 @@ class Bot:
         self._phase("deploy")
         if not self.game.play_deployment():
             raise _Abort("Despliegue interrumpido")
-        blind, since_deploy = 0, 0
+        blind, since_deploy, over = 0, 0, 0
         grace_polls = TIME_RULE_GRACE_POLLS
         dialog_polls = max(1, int(DIALOG_EVERY_S / POLL))
         for poll_i in range(max(1, int(self.battle_timeout_s / POLL))):
             self._check()
-            if self.game.screen_is("results"):
+            results, pct, left = self._battle_poll()
+            if results:
                 self.log("La batalla termino sola")
                 self._phase("back")
                 self._click("back")
                 break
             self._phase("watch")
-            pct = self.game.read_damage()
-            left = self.game.read_time_left()
             self._reading(damage=pct, time_left=left)
             blind = 0 if pct is not None else blind + 1
             if blind == BLIND_POLLS:
@@ -393,8 +393,9 @@ class Bot:
             # the clock rule counts from the end of the deployment: waiting for the other account's turn to deploy
             # already used up part of the 3 minutes and must not make this one give up before its troops fight
             rule_left = left if since_deploy >= grace_polls else None
-            if decisions.should_surrender(pct, self.cfg, rule_left):
-                if decisions.should_surrender(pct, self.cfg):
+            over = over + 1 if decisions.should_surrender(pct, self.cfg) else 0
+            if over >= DAMAGE_CONFIRM or decisions.should_surrender(None, self.cfg, rule_left):
+                if over >= DAMAGE_CONFIRM:
                     self.log(f"Rindiendose con {pct}%")
                 else:
                     self.log(f"Rindiendose por tiempo (quedan {left}s)")
@@ -412,6 +413,18 @@ class Bot:
         else:
             raise _Stuck("Tiempo agotado esperando el final de la batalla")
         self._wait(lambda: self.game.screen_is("home"), "volver a la aldea", "home", popups=True, results=True)
+
+    def _battle_poll(self) -> tuple[bool, int | None, int | None]:
+        """(results screen up, damage %, seconds left). A game that offers `read_battle` answers all three from
+        one capture."""
+        fn = getattr(self.game, "read_battle", None)
+        if fn:
+            results, pct, left = fn()
+        elif self.game.screen_is("results"):
+            results, pct, left = True, None, None
+        else:
+            results, pct, left = False, self.game.read_damage(), self.game.read_time_left()
+        return results, decisions.valid_damage(pct), left
 
     def _surrender(self) -> bool:
         """Press Rendirse and confirm. The press can be lost (the game was busy), so if the confirmation window

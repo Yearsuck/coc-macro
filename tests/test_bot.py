@@ -59,7 +59,8 @@ class FakeGame:
         return self.reads.pop(0)
 
     def read_damage(self):
-        v = self.damages.pop(0)
+        # the last value stays on screen, as in the game (surrendering takes two polls over the threshold)
+        v = self.damages.pop(0) if self.results_early or len(self.damages) > 1 else self.damages[0]
         if self.results_early and not self.damages:
             self.screen = "results"
         return v
@@ -160,7 +161,7 @@ def test_time_rule_disabled_falls_back_to_percent():
     bot, _, _ = make(g)
     bot.cfg.surrender_time_s = 0
     assert bot.run_once() is True
-    assert g.damages == []          # all three damage reads consumed: surrendered on the %
+    assert g.damages == [60]        # got to the last damage read: surrendered on the %
 
 
 def test_unreadable_timer_is_ignored():
@@ -211,11 +212,11 @@ def test_dry_run_reports_unreadable_without_failing():
 
 
 def test_phases_and_readings_are_reported_for_the_ui():
-    g = FakeGame([LOW, LOW, GOOD, GOOD], damages=[30, 60], times=[170, 160])
+    g = FakeGame([LOW, LOW, GOOD, GOOD], damages=[30, 60], times=[170, 160, 160])
     phases, readings = [], []
     bot, _, _ = make(g, on_phase=phases.append, on_reading=lambda r: readings.append(dict(r)))
     assert bot.run_once() is True
-    assert phases == ["search", "evaluate", "evaluate", "deploy", "watch", "watch", "surrender", "back"]
+    assert phases == ["search", "evaluate", "evaluate", "deploy", "watch", "watch", "watch", "surrender", "back"]
     first = next(r for r in readings if r.get("gold") is not None)        # a reset to None comes first
     assert (first["gold"], first["elixir"], first["verdict"]) == (100_000, 100_000, "skip")
     assert any(r.get("gold") == 600_000 and r.get("verdict") == "attack" for r in readings)
@@ -539,7 +540,7 @@ def test_the_percent_rule_is_not_delayed_by_the_grace_time():
     g = FakeGame([GOOD, GOOD], damages=[60], times=[100])
     bot, _, _ = make(g)
     assert bot.run_once() is True
-    assert g.clicks[-3:] == ["surrender", "ok", "back"] and g.damages == []
+    assert g.clicks[-3:] == ["surrender", "ok", "back"] and g.damages == [60]
 
 
 def test_a_bot_that_starts_on_the_results_screen_presses_volver():
@@ -1108,3 +1109,15 @@ def test_the_run_counts_every_recovery_it_starts():
     bot.log = lambda m: (logs.append(m), "completado" in m and stop.set())
     bot.run()
     assert bot.recoveries_done == 2 and bot.attacks_done == 1
+
+
+@pytest.mark.parametrize("damages, polls", [([700, 700, 700, 60], 5),     # misreads above 100 are ignored
+                                            ([60, 10, 60], 4)])          # one reading over the threshold is not enough
+def test_surrender_needs_two_believable_readings(damages, polls):
+    g = FakeGame([GOOD, GOOD], damages=damages)
+    reads = []
+    read = g.read_damage
+    g.read_damage = lambda: reads.append(read()) or reads[-1]
+    bot, logs, _ = make(g)
+    assert bot.run_once() is True
+    assert len(reads) == polls and "Rindiendose con 60%" in logs

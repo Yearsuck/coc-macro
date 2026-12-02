@@ -293,6 +293,14 @@ class RealGame:
     def read_time_left(self) -> int | None:
         return ocr.read_time_left(frames.grab(self.win), self.cfg.regions["timer"])
 
+    def read_battle(self) -> tuple[bool, int | None, int | None]:
+        """One capture for a whole battle poll: (results screen up, damage %, seconds left)."""
+        frame = frames.grab(self.win)
+        if any(self._has(frame, t) for t in SCREEN_TEMPLATES["results"]):
+            return True, None, None
+        return (False, ocr.read_number(frame, self.cfg.regions["damage"]),
+                ocr.read_time_left(frame, self.cfg.regions["timer"]))
+
     def storage_levels(self) -> dict[str, bool | None]:
         """Individual storage readings: gold, elixir, and dark (None when there is no dark region)."""
         frame = frames.grab(self.win)
