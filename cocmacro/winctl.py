@@ -23,6 +23,7 @@ user32.SetProcessDPIAware()
 
 WM_MOUSEMOVE, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEWHEEL = 0x0200, 0x0201, 0x0202, 0x020A
 MK_LBUTTON = 1
+WM_KEYDOWN, WM_KEYUP = 0x0100, 0x0101
 SW_SHOWNOACTIVATE = 4
 HWND_BOTTOM = 1
 SWP_NOSIZE, SWP_NOMOVE, SWP_NOACTIVATE = 0x0001, 0x0002, 0x0010
@@ -476,17 +477,37 @@ def hover_to(win: GameWindow, x: float, y: float) -> None:
 STALE_INPUT_S = 1.0        # a longer wait for the channel: the screen the input was decided on may be gone
 
 
-def click(win: GameWindow, x: float, y: float, hold_s: float = 0.08) -> bool:
-    """Tap at (x, y). False if it was dropped: whatever was going to be tapped after it must not be."""
+def click(win: GameWindow, x: float, y: float, hold_s: float = 0.08, hover: bool = True) -> bool:
+    """Tap at (x, y). False if it was dropped: whatever was going to be tapped after it must not be.
+    `hover=False` skips the pointer jiggle: only for a run of taps that never repeats a point."""
     asked, nested = time.monotonic(), _input_lock.held()
     with _input_lock:                  # the press and the release of a tap must not be split by another window
         if not nested and time.monotonic() - asked > STALE_INPUT_S:
             return False               # another account held the channel: not posted blind, the caller looks again
         activate_instance(win)
-        hover_to(win, x, y)
+        if hover:
+            hover_to(win, x, y)
         post_mouse(win, "down", x, y)
         time.sleep(hold_s)
         post_mouse(win, "up", x, y)
+    return True
+
+
+def press_key(win: GameWindow, key: str, hold_s: float = 0.08) -> bool:
+    """Tap a letter or digit key: the troop bar's shortcuts. The game takes it while in the background (checked
+    live), like a posted click. False if it was dropped after waiting for the channel, as in `click`."""
+    asked, nested = time.monotonic(), _input_lock.held()
+    with _input_lock:
+        if not nested and time.monotonic() - asked > STALE_INPUT_S:
+            return False
+        if not user32.IsWindow(win.hwnd):
+            raise WindowNotFound("La ventana del juego se cerro")
+        activate_instance(win)
+        vk = ord(key.upper())
+        down = 1 | (user32.MapVirtualKeyW(vk, 0) << 16)          # repeat count 1 and the scan code
+        user32.PostMessageW(win.hwnd, WM_KEYDOWN, vk, down)
+        time.sleep(hold_s)
+        user32.PostMessageW(win.hwnd, WM_KEYUP, vk, down | 0xC0000000)
     return True
 
 

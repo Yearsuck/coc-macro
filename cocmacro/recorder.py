@@ -30,6 +30,8 @@ class Recording:
 
 
 def save_recording(rec: Recording, dir: Path) -> Path:
+    if rec.name == AUTO:                 # that name means the automatic deployment: the recording would be hidden
+        rec.name = f"{AUTO} (grabado)"
     dir = Path(dir)
     dir.mkdir(parents=True, exist_ok=True)
     path = dir / f"{rec.name}.json"
@@ -37,7 +39,17 @@ def save_recording(rec: Recording, dir: Path) -> Path:
     return path
 
 
+AUTO = "Automatico"          # deploy by reading the troop bar (autodeploy.py): no recorded file
+
+
+def choices(dir: Path) -> list[str]:
+    """What can be picked as the deployment: the recordings, then the automatic one."""
+    return [n for n in list_recordings(dir) if n != AUTO] + [AUTO]
+
+
 def load_recording(name: str, dir: Path) -> Recording:
+    if name == AUTO:
+        return Recording(AUTO, 0.0, [])
     raw = json.loads((Path(dir) / f"{name}.json").read_text(encoding="utf-8"))
     return Recording(raw["name"], raw["aspect"], [Event(**e) for e in raw["events"]])
 

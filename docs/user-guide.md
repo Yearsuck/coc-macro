@@ -263,3 +263,9 @@ All account settings, calibration templates, and troop deployment recordings res
 - `data/debug/`: Diagnostic screen captures.
 
 Because these files contain screen captures and configuration details from your personal Clash of Clans account, **never commit, share, or upload the `data/` directory**.
+
+## Despliegue automatico
+
+Elige **Automatico** en Despliegue: el bot lee tu barra de tropas y las suelta con los atajos de teclado del juego,
+asi que puedes cambiar de ejercito sin grabar nada. Las tropas entran en circulo por todo el borde y, unos
+segundos despues, lanza los hechizos desde ese anillo hacia el centro.

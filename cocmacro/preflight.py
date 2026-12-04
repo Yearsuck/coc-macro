@@ -28,7 +28,7 @@ def check(cfg: Config, tpl_dir: Path, rec_dir: Path, dry_run: bool,
     missing = calibration_missing(cfg, tpl_dir)
     if missing:
         return "Falta calibrar: " + ", ".join(missing)
-    if not dry_run:
+    if not dry_run and cfg.deployment != recorder.AUTO:
         try:
             rec = recorder.load_recording(cfg.deployment, rec_dir)
         except (FileNotFoundError, KeyError):

@@ -647,7 +647,7 @@ class AccountPanel(tk.Frame):
         """Recompute chips, mode and which cards are visible from the config and the game window."""
         self.refresh_windows()
         self.missing = preflight.calibration_missing(self.cfg, TPL_DIR)
-        names = recorder.list_recordings(REC_DIR)
+        names = recorder.choices(REC_DIR)
         dep_ok = self.cfg.deployment in names
         try:
             w = self._find_window()
@@ -780,7 +780,7 @@ class AccountPanel(tk.Frame):
                     self.app._refresh_all()
                 elif kind == "phase":
                     self.phase = val
-                    self._apply_mode(self.cfg.deployment in recorder.list_recordings(REC_DIR))
+                    self._apply_mode(self.cfg.deployment in recorder.choices(REC_DIR))
                 elif kind == "reading":
                     self._show_reading(val)
                 elif kind == "update":
@@ -800,7 +800,7 @@ class AccountPanel(tk.Frame):
             self.refresh_state()
 
     def refresh_recordings(self):
-        names = recorder.list_recordings(REC_DIR)
+        names = recorder.choices(REC_DIR)
         self.combo["values"] = names
         if self.cfg.deployment in names:
             self.combo.set(self.cfg.deployment)
@@ -877,6 +877,7 @@ class AccountPanel(tk.Frame):
             rec = None if dry else recorder.load_recording(self.cfg.deployment, REC_DIR)
             g = game.RealGame(win, self.cfg, rec, self.stop_ev, TPL_DIR,
                               debug_dir=accounts.debug_dir(DATA, self.cfg_path.name))
+            g.log = self.log
             self.bot = bot.Bot(g, self.cfg, self.log, self.stop_ev, dry_run=dry,
                                on_phase=lambda p: self.q.put(("phase", p)),
                                on_reading=lambda r: self.q.put(("reading", r)),
@@ -893,7 +894,7 @@ class AccountPanel(tk.Frame):
         self.stop_ev.set()
         if self.mode == "running":
             self.mode = "stopping"
-            self._apply_mode(self.cfg.deployment in recorder.list_recordings(REC_DIR))
+            self._apply_mode(self.cfg.deployment in recorder.choices(REC_DIR))
         self.log("Parando...")
 
     def toggle_record(self):

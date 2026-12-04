@@ -2,7 +2,13 @@
 
 Windows desktop automation app for Clash of Clans running in **Google Play Games for PC**. The tool operates quietly in the background using Win32 window capture and input message posting, allowing you to use your computer normally while the bot manages attacks, troop deployments, and village upgrades.
 
-> **Warning:** Supercell forbids automating gameplay with macros or bots. Using this tool violates their Terms of Service and can result in your account being banned. Use entirely at your own risk.
+> **Research project. Do not use it to farm.**
+> This is a personal challenge and a study of screen reading and input automation. It must not be used to farm for real, or for any long period.
+> Supercell's Terms of Service forbid automating the game with macros or bots, and accounts that do it can be banned. If you run it at all, the risk is entirely yours.
+>
+> **Proyecto de investigación. No lo uses para farmear.**
+> Es un reto personal y un estudio sobre lectura de pantalla y automatización. No debe usarse para farmear de verdad ni durante un tiempo largo.
+> Las normas de Supercell prohíben automatizar el juego con macros o bots y la cuenta puede acabar baneada. Si lo ejecutas, es bajo tu entera responsabilidad.
 
 ## Features
 

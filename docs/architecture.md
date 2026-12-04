@@ -127,6 +127,7 @@ The codebase in `cocmacro/` is divided into cohesive module groups. Every module
   - *Background Capture (`winctl:capture`, `winctl:CaptureFailed`)*: Obtains BGR frames directly from the client area using `user32.PrintWindow(win.hwnd, mem, 2)` (`PW_RENDERFULLCONTENT`). This captures the game canvas even when obscured or placed behind other desktop windows. Declares explicit `argtypes`/`restype` for all `user32`/`gdi32` calls used, always releases GDI handles, and raises `CaptureFailed` (not a subclass of `WindowNotFound`) if `PrintWindow` or `GetDIBits` returns 0 or if the image remains entirely zero after 3 attempts 0.2 s apart. `frames:grab` turns it into a black frame so polling goes on; the launch check reports it.
   - *Minimized Window Recovery (`winctl:restore_if_minimized`)*: A minimized window has a `0x0` client area and fails capture. It is detected via `user32.IsIconic` and restored using `user32.ShowWindow(win.hwnd, SW_SHOWNOACTIVATE)` and positioned at `HWND_BOTTOM` (`SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOMOVE`), ensuring the window becomes captureable without stealing foreground focus.
   - *Input Injection (`winctl:post_mouse`, `winctl:post_wheel`)*: Sends `WM_LBUTTONDOWN`, `WM_LBUTTONUP`, and `WM_MOUSEMOVE` directly to the window using client coordinates via `PostMessageW`. Wheel scrolling (`WM_MOUSEWHEEL`) translates relative coordinates into screen coordinates.
+  - *Key Injection (`winctl:press_key`)*: Posts `WM_KEYDOWN` / `WM_KEYUP` for the in-battle unit shortcuts, under the same lock and activation as clicks.
   - *Pointer Jiggle (`winctl:hover_to`)*: Google Play Games drops clicks if the cursor position has not changed since the preceding event. Before clicking, `hover_to` injects an offset hover event (`HOVER_STEP = 0.004`, ~4 px) followed by a hover at the target position.
   - *Multi-Instance Arbitration (`winctl:activate_instance`, `winctl:_input_lock`, `winctl:exclusive_input`)*: Multiple Clash of Clans windows in Google Play Games share a single underlying `crosvm` host input channel. The host forwards posted input solely to whichever instance is currently marked active. Held input routines avoid re-activating the same target within one lock session unless the user foreground changed; `activate_instance` delivers `WM_ACTIVATE` (`WA_ACTIVE`) to the target and `WA_INACTIVE` to other game windows (`CROSVM_1` class) via `SendMessageTimeoutW`, and `wake_instance` recovers windows left inactive.
 - **`cocmacro/frames.py`**: Frame normalization.
@@ -194,6 +195,10 @@ The codebase in `cocmacro/` is divided into cohesive module groups. Every module
   - *Hotkeys (`hotkeys:start`)*: Registers system-wide shortcuts via `pynput.keyboard.GlobalHotKeys`:
     - `F8`: Emergency stop (stops all running bots and background workers).
     - `F9`: Concludes deployment recording.
+
+- **`cocmacro/armybar.py`**: reads the troop bar (cards, shortcut keys from `key_glyphs.npz`, spent and on-field states). Pure.
+- **`cocmacro/redline.py`**: finds the orange line round the red zone (isometric segments) and returns drop points just outside it. Pure.
+- **`cocmacro/autodeploy.py`**: the "Automatico" deployment: presses each card's key and taps all round the village until it is used; heroes and siege once, then the spells towards the centre.
 
 ### 2.5 Configuration, Defaults, Paths, and Accounts
 - **`cocmacro/config.py`**: Application settings.

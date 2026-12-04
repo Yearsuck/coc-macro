@@ -26,7 +26,7 @@ class Deps:
     recorder_cls: Any = recorder.Recorder
     load_recording: Callable[[str, Path], Any] = recorder.load_recording
     save_recording: Callable[[Any, Path], Any] = recorder.save_recording
-    list_recordings: Callable[[Path], list[str]] = recorder.list_recordings
+    list_recordings: Callable[[Path], list[str]] = recorder.choices
     run_step: Callable[..., Config] = calibrate.run_step
     suggested_region: Callable[[str], Any] = calibrate.suggested_region
     calibration_steps: list[tuple[str, str, str]] = field(default_factory=lambda: list(calibrate.STEPS))
@@ -624,6 +624,7 @@ class Controller:
                 win, cfg_snapshot, rec, acc.stop_ev, self.tpl_dir,
                 debug_dir=accounts.debug_dir(self.data_dir, acc.cfg_path.name),
             )
+            g.log = lambda msg: self._log(acc.index, msg)
             b = self._deps.bot_cls(
                 g, cfg_snapshot, lambda msg: self._log(acc.index, msg), acc.stop_ev, dry_run=dry,
                 on_phase=lambda p: self._on_phase(acc, p),

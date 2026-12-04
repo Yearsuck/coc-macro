@@ -467,3 +467,16 @@ def test_a_failed_capture_reaches_the_bot_as_a_black_frame(monkeypatch):
     monkeypatch.setattr(winctl, "capture", fail)
     frame = frames.grab(winctl.GameWindow(1, 648, 365))
     assert frame.shape[1] == frames.REF_W and not frame.any()
+
+
+@pytest.mark.parametrize("key, vk", [("1", 0x31), ("q", 0x51), ("z", 0x5A)])
+def test_a_key_is_pressed_and_released_inside_the_input_lock(monkeypatch, key, vk):
+    posted = []
+    monkeypatch.setattr(winctl.user32, "IsWindow", lambda h: 1)
+    monkeypatch.setattr(winctl.user32, "MapVirtualKeyW", lambda code, kind: 2)
+    monkeypatch.setattr(winctl.user32, "PostMessageW",
+                        lambda h, m, w, l: posted.append((m, w, l, winctl._input_lock.held())))
+    monkeypatch.setattr(winctl, "activate_instance", lambda win: None)
+    monkeypatch.setattr(winctl.time, "sleep", lambda s: None)
+    assert winctl.press_key(winctl.GameWindow(1, 100, 100), key) is True
+    assert posted == [(winctl.WM_KEYDOWN, vk, 0x00020001, True), (winctl.WM_KEYUP, vk, 0xC0020001, True)]
