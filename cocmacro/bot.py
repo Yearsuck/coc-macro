@@ -730,7 +730,7 @@ class Bot:
             builders = self._free_builders()
             if builders < 1:
                 if self.cfg.village == "both":
-                    self._both_visit_builder = True
+                    self._both_visit_builder = self._builders_reading() is not None   # unreadable: keep attacking
                 return False
         return False
 
@@ -894,13 +894,13 @@ class Bot:
                     self._leave_results()
                     if not self.dry_run:
                         self._close_leftover_menu()
-                    self._farm_off, self._farm_failures, visits, failed = False, 0, 0, False
+                    self._farm_off, self._farm_failures, visits = False, 0, 0
                     while not self.stop.is_set() and not self._farm_off:
                         spent = self._farm_builder_base()
                         visits += 1
-                        failed = failed or bool(self._farm_failures)
                         if not spent and not self._farm_failures:
                             break
+                    failed = bool(self._farm_failures)     # one failure followed by good visits does not count
                     self._farm_off, self._farm_failures = False, 0
                     builder_phase = False
                     # one visit or failures: nothing to do over there either. Without a pause the two villages

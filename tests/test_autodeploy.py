@@ -2,7 +2,7 @@ import cv2
 import numpy as np
 import pytest
 
-from cocmacro import armybar, autodeploy, recorder, redline
+from cocmacro import armybar, autodeploy, config, recorder, redline
 
 TOP = 729 - armybar.STRIP_H
 
@@ -131,3 +131,7 @@ def test_a_recording_cannot_take_the_automatic_name(tmp_path):
     rec = recorder.Recording(recorder.AUTO, 1.78, [])
     recorder.save_recording(rec, tmp_path)
     assert rec.name != recorder.AUTO and recorder.list_recordings(tmp_path) == [rec.name]
+
+
+def test_a_new_account_deploys_automatically_and_a_recording_stays_selectable():
+    assert config.Config().deployment == recorder.AUTO

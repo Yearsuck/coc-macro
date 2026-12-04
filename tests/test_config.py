@@ -130,3 +130,12 @@ def test_window_title_and_account_name(tmp_path):
     reloaded = config.load(p2)
     assert reloaded.window_title == "Clash of Clans - PlayerOne"
     assert reloaded.account_name == "PlayerOne"
+
+
+def test_the_old_placeholder_deployment_becomes_the_automatic_one(tmp_path):
+    path = tmp_path / "config.json"
+    path.write_text('{"deployment": "default"}', encoding="utf-8")
+    assert config.load(path).deployment == "Automatico"
+    (tmp_path / "recordings").mkdir()
+    (tmp_path / "recordings" / "default.json").write_text("{}", encoding="utf-8")
+    assert config.load(path).deployment == "default"

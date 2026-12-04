@@ -1192,7 +1192,7 @@ def test_two_full_villages_pause_instead_of_sailing_back_and_forth(stop_when_ful
 def test_an_upgrade_is_tried_even_when_the_village_counters_read_nothing():
     g = ModeGame(slots=[{"builders": None, "researchers": None}], levels=[{"gold": True, "elixir": False}])
     bot, _, stop = make(g, upgrade="cheapest", stop_when_full=True)
-    assert bot.spend_free_slots() is False or g.upgrades
+    bot.spend_free_slots()
     assert g.upgrades and g.upgrades[0] == "busy"
 
 
@@ -1208,3 +1208,11 @@ def test_upgrades_that_never_make_room_are_paused():
     with pytest.raises(bot_module._Abort):
         bot.spend_free_slots()
     assert waits == [bot_module.MAX_SPEND_ROUNDS]
+
+
+@pytest.mark.parametrize("builders, sails", [(None, False), (0, True)])
+def test_walls_in_both_villages_only_sails_on_a_readable_zero(builders, sails):
+    g = ModeGame(slots=[{"builders": builders}], levels=[{"gold": True, "elixir": False}])
+    bot, _, _ = make(g, village="both", upgrade="walls")
+    bot.spend_free_slots()
+    assert bot._both_visit_builder is sails

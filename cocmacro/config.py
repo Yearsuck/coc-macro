@@ -25,7 +25,7 @@ class Config:
     upgrade: str = "none"          # "none" | "walls" | "cheapest" | "expensive" | "heroes"
     prioritize_heroes: bool = False  # retained for migration from old configurations
     stop_when_full: bool = False   # do not attack while the gold and elixir storages are full
-    deployment: str = "default"
+    deployment: str = "Automatico"   # recorder.AUTO: read the troop bar; or the name of a recording
     window_title: str = ""
     account_name: str = ""
     aspect: float | None = None
@@ -59,6 +59,8 @@ def load(path: Path) -> Config:
         values.setdefault("village", village)
         values.setdefault("upgrade", upgrade)
     cfg = Config(**values)
+    if cfg.deployment == "default" and not (path.parent / "recordings" / "default.json").exists():
+        cfg.deployment = Config.deployment      # the old placeholder: nothing was ever recorded under it
     cfg.buttons = {k: tuple(v) for k, v in cfg.buttons.items()}
     cfg.regions = {k: tuple(v) for k, v in cfg.regions.items()}
     for k, v in DEFAULT_REGIONS.items():

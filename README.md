@@ -14,12 +14,14 @@ Windows desktop automation app for Clash of Clans running in **Google Play Games
 
 - **Multi-Account Tabs**: Run up to 4 accounts concurrently in separate tabs, each driving its own game window with independent settings.
 - **Automated Farming Loop**: Clicks `Batalla` (Battle) → `Buscar batalla` (Find a Match) → `Atacar` (Attack), reads enemy gold and elixir, and skips with `Siguiente` (Next) until targets meet your minimums.
-- **Recorded Deployments**: Record and replay troop and spell deployment sequences, including clicks, drags, mouse-wheel turns, and pauses.
+- **Automatic Deployment** (default, `Automatico`): reads your troop bar and deploys whatever army is loaded with the in-game keyboard shortcuts, just outside the red zone line, then casts the spells. No recording needed.
+- **Recorded Deployments**: or record your own deployment and replay it (clicks, drags, mouse-wheel turns and pauses).
 - **Smart Surrender**: Surrenders when battle destruction reaches a target damage percentage or when the countdown clock drops below a set cutoff.
-- **Between-Attack Upgrade Modes**:
-  - `Solo atacar` (Attack only): Pure farming loop without village maintenance.
-  - `Mejorar muros` (Upgrade walls): Attacks until the gold or elixir storage is full, then upgrades walls with both, reserving a builder for them. While no builder is free it farms the Builder Base: it sails there by boat, attacks, and comes back to look at the builders every 5 attacks, until the Builder Base gold is full.
-  - `Mejorar lo mas barato` (Upgrade cheapest): Automatically starts the cheapest building, research, or pet upgrade whenever slots are free, with an optional `Heroes primero` (Heroes first) priority filter.
+- **Village** (`Aldea`): main village, Builder Base, or both (main first; when nothing is left to do there, the Builder Base until its gold is full).
+- **Between attacks** (`Entre ataques`):
+  - `Solo atacar` (attack only).
+  - `Mejorar muros` (walls): attacks until gold or elixir is full, then upgrades walls, keeping one builder for them.
+  - `Mejorar lo mas barato` / `lo mas caro` / `heroes`: attacks until a storage is full, then starts that upgrade, or any other one if none of that kind can start. With nothing to start it looks again every 5 minutes.
 - **Storage Protection**: Optionally pauses attacks when gold and elixir storages are completely full (`Parar si los depositos estan llenos`).
 - **Resilience**: Presses system dialogs (inactivity, server errors: `VOLVER A CARGAR` / Reload), dismisses star bonus or gem dialog popups, and gets back to the village and carries on after a step times out.
 - **Background Execution**: Works with the game window behind other applications without requiring window focus.
@@ -34,11 +36,11 @@ Windows desktop automation app for Clash of Clans running in **Google Play Games
 
 ## Quick Start
 
-1. Download `CoCMacro.exe` from the project's GitHub Releases page (or run from source with `python -m cocmacro`).
+1. Download `CoCMacro.exe` from the project's GitHub Releases page (or run from source with `python -m cocmacro`; add `--web` for the web interface).
 2. Open Clash of Clans in Google Play Games for PC. Keep the window restored (not minimized).
 3. Select your game window from the `Ventana` (Window) dropdown.
 4. **Calibration**: Shipped templates support standard 16:9 Spanish game windows out of the box. For other languages or window shapes, click `Calibrar` (Calibrate) and follow the on-screen prompts.
-5. **Record Deployment**: Click `Grabar despliegue` (Record deployment), deploy your army in-game, and press `F9` to finish.
+5. **Deployment**: leave `Automatico`, or click `Grabar despliegue` (record), deploy your army in-game and press `F9`.
 6. Set loot minimums and surrender conditions, then click `Empezar` (Start). Test your settings first with `Solo simular` (Simulate only).
 
 Settings, calibration templates, and recordings are stored in a `data/` folder next to the program. They contain screen crops from your personal game session: **never share this folder**.
