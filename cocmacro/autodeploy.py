@@ -113,7 +113,11 @@ def deploy(scr: Screen, log: Callable[[str], None], check: Callable[[], None], s
                 continue
             if card.kind == "troop":
                 for burst in range(MAX_BURSTS):
-                    with held():
+                    with held() as got:
+                        if got is False:                  # F8 while waiting for the other account
+                            check()
+                            return True
+                        still_on()                        # the wait may have been long: is the battle still there?
                         if not select(card.key):          # another account may have had the channel in between
                             break
                         for _ in range(BURST):

@@ -118,7 +118,7 @@ def test_every_point_of_a_ring_of_any_length_is_used_before_one_repeats(size):
 def test_nothing_is_tapped_once_the_battle_is_over_or_when_a_key_is_not_taken():
     over = FakeBar({"1": 9})
     over.tap = lambda x, y: setattr(over, "taps", over.taps + 1) or False      # dropped: another account held input
-    state = iter([True, True])        # the look at the bar, then the first card
+    state = iter([True, True, True])  # the bar, the first card, after getting the channel
     autodeploy.deploy(over, lambda m: None, lambda: None, lambda s: None, lambda: next(state, False))
     assert over.taps == 1
     deaf = FakeBar({"1": 9, "z": 1, "a": 1})
@@ -160,3 +160,10 @@ def test_a_misread_red_line_ends_at_the_map_edge(monkeypatch):
     scr = Refusing({"1": 4, "q": 1})
     autodeploy.deploy(scr, lambda m: None, lambda: None, lambda s: None, lambda: True)
     assert scr.left["1"] <= 0 and scr.left["q"] <= 0
+
+
+def test_a_battle_that_ends_while_waiting_for_the_input_gets_no_taps():
+    scr = FakeBar({"1": 9})
+    looks = iter([True, True, False])      # the bar, the card, then after getting the channel
+    autodeploy.deploy(scr, lambda m: None, lambda: None, lambda s: None, lambda: next(looks, False))
+    assert scr.taps == 0
