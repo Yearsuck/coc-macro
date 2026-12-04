@@ -93,8 +93,8 @@ def test_fresh_data_dir_one_account_setup_and_json_serializable(tmp_path):
         acc = s["accounts"][0]
         assert acc["index"] == 1
         assert acc["title"] == "Cuenta 1"
-        assert acc["mode"] == "setup"
-        assert acc["can_start"] is False
+        assert acc["mode"] == "idle"                    # nothing to record: the deployment is automatic
+        assert acc["can_start"] is True
         assert acc["can_calibrate"] is True
         assert len(acc["chips"]) == 3
         assert len(acc["setup_steps"]) == 2

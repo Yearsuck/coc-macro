@@ -38,17 +38,17 @@ def calibrated(app):
     recorder.save_recording(Recording("d", 1.78, [Event(0.0, "down", 0.5, 0.5)]), gui.REC_DIR)
 
 
-def test_fresh_install_only_needs_a_deployment(app):
-    """The shipped calibration is applied on first start: only the deployment is left to record."""
+def test_fresh_install_is_ready_with_the_automatic_deployment(app):
+    """The shipped calibration is applied on first start and the deployment needs no recording."""
     panel = app.panel
-    assert panel.mode == "setup"
-    assert panel.setup_title.cget("text") == "Falta preparar 1 paso"
+    assert panel.mode == "idle"
+    assert panel.cfg.deployment == recorder.AUTO
     assert gui.CFG_PATH.exists() and (gui.TPL_DIR / "next.png").exists()
 
 
 def test_nothing_calibrated_shows_the_setup_screen(app, monkeypatch):
     panel = app.panel
-    panel.cfg = config.Config()
+    panel.cfg = config.Config(deployment="sin grabar")
     monkeypatch.setattr(gui.defaults, "apply", lambda cfg, tpl: False)
     panel.refresh_state()
     assert panel.mode == "setup"

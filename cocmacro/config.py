@@ -25,7 +25,7 @@ class Config:
     upgrade: str = "none"          # "none" | "walls" | "cheapest" | "expensive" | "heroes"
     prioritize_heroes: bool = False  # retained for migration from old configurations
     stop_when_full: bool = False   # do not attack while the gold and elixir storages are full
-    deployment: str = "default"
+    deployment: str = "Automatico"   # recorder.AUTO: read the troop bar; or the name of a recording
     window_title: str = ""
     account_name: str = ""
     aspect: float | None = None

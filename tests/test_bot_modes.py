@@ -1192,7 +1192,7 @@ def test_two_full_villages_pause_instead_of_sailing_back_and_forth(stop_when_ful
 def test_an_upgrade_is_tried_even_when_the_village_counters_read_nothing():
     g = ModeGame(slots=[{"builders": None, "researchers": None}], levels=[{"gold": True, "elixir": False}])
     bot, _, stop = make(g, upgrade="cheapest", stop_when_full=True)
-    assert bot.spend_free_slots() is False or g.upgrades
+    bot.spend_free_slots()
     assert g.upgrades and g.upgrades[0] == "busy"
 
 
