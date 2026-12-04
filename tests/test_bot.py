@@ -1121,3 +1121,91 @@ def test_surrender_needs_two_believable_readings(damages, polls):
     bot, logs, _ = make(g)
     assert bot.run_once() is True
     assert len(reads) == polls and "Rindiendose con 60%" in logs
+
+
+@pytest.mark.parametrize("with_why, raise_cb", [(True, False), (False, False), (True, True)])
+def test_on_stuck_called_before_recover_and_exceptions_swallowed(with_why, raise_cb):
+    class StuckOnce(FakeGame):
+        def __init__(self):
+            super().__init__([GOOD, GOOD], damages=[60])
+            self.stuck = True
+
+        def screen_is(self, name):
+            if name == "scout" and self.stuck:
+                return False
+            return super().screen_is(name)
+
+        def dump_debug(self, reason):
+            super().dump_debug(reason)
+            if reason == "stuck":
+                self.stuck = False
+                self.screen = "home"
+
+    g = StuckOnce()
+    events = []
+    if with_why:
+        g.why_not = lambda s: f"{s} score"
+    orig_recover = Bot._recover
+
+    def record_recover(self, reason):
+        events.append(("recover", reason))
+        return orig_recover(self, reason)
+
+    seen_stuck = []
+
+    def on_stuck(reason, screens):
+        events.append(("on_stuck", reason, screens))
+        seen_stuck.append((reason, screens))
+        if raise_cb:
+            raise RuntimeError("stuck callback failed")
+
+    stop = threading.Event()
+    bot, logs, _ = make(g, stop=stop, timeout_s=2, on_stuck=on_stuck)
+    bot._recover = lambda reason: record_recover(bot, reason)
+    bot.log = lambda m: (logs.append(m), "completado" in m and stop.set())
+    bot.run()
+
+    assert bot.attacks_done == 1
+    assert len(seen_stuck) == 1
+    assert "aldea enemiga" in seen_stuck[0][0]
+    expected_screens = {s: f"{s} score" for s in ("home", "scout", "battle", "results")} if with_why else {}
+    assert seen_stuck[0][1] == expected_screens
+    assert [e[0] for e in events] == ["on_stuck", "recover"]
+
+
+def test_on_stuck_called_in_night_loop():
+    class NightStuck(FakeGame):
+        def __init__(self):
+            super().__init__([])
+            self.calls = 0
+
+        def farm_builder_base(self, log, check):
+            return "full"
+
+        def leave_builder_base(self, log, check):
+            self.calls += 1
+            return False if self.calls == 1 else None       # first time it cannot get out: stuck
+
+    g = NightStuck()
+    g.why_not = lambda s: f"why {s}"
+    seen = []
+    bot, _, _ = make(g, on_stuck=lambda r, sc: seen.append((r, sc)))
+    bot.cfg.mode = "night"
+    bot.run()
+    assert len(seen) == 1
+    assert "aldea pequena" in seen[0][0]
+    assert set(seen[0][1]) == {"home", "scout", "battle", "results"}
+
+
+@pytest.mark.parametrize("kind", ["f8", "lost"])
+def test_on_stuck_not_called_on_f8_or_lost_window(kind):
+    stop = threading.Event()
+    if kind == "f8":
+        g = FakeGame([GOOD, GOOD], damages=[60])
+        stop.set()
+    else:
+        g = FakeGame([], boom=True)
+    seen = []
+    bot, _, _ = make(g, stop=stop, on_stuck=lambda r, sc: seen.append((r, sc)))
+    bot.run()
+    assert seen == []
