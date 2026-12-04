@@ -59,9 +59,10 @@ flowchart TD
         ACC["accounts.py (Multi-account registry)"]
         DEF["defaults.py (Shipped 16:9 calibration)"]
         PATHS["paths.py (data/ directory resolver)"]
+        RUNLOG["runlog.py (Account logs & stuck JSONL)"]
         UPD["updater.py (GitHub releases updater)"]
         PRE["preflight.py (Launch sanity checks)"]
-        DISK[("data/ directory: config, templates, recordings")]
+        DISK[("data/ directory: config, templates, recordings, logs")]
     end
 
     MAIN --> GUI
@@ -73,6 +74,7 @@ flowchart TD
     GUI --> CAL
     GUI --> REC
     GUI --> PRE
+    GUI --> RUNLOG
     GUI --> UPD
 
     BOT --> DEC
@@ -101,6 +103,7 @@ flowchart TD
     ACC --> DISK
     DEF --> DISK
     PATHS --> DISK
+    RUNLOG --> DISK
 ```
 
 ---
@@ -112,7 +115,7 @@ The codebase in `cocmacro/` is divided into cohesive module groups. Every module
 ### 2.1 Window Control and Capture
 - **`cocmacro/winctl.py`**: Direct Win32 interop using `ctypes` (`user32`, `gdi32`, `kernel32`).
   - *Window Discovery (`winctl:list_game_windows`, `winctl:find_game_window`, `winctl:pick_window`)*: Discovers Google Play Games PC emulator windows by matching process name `crosvm` and window title prefix `Clash of Clans`. Returns immutable `GameWindow` or `WindowInfo` structs containing window handles (`hwnd`) and client dimensions.
-  - *Background Capture (`winctl:capture`)*: Obtains BGR frames directly from the client area using `user32.PrintWindow(win.hwnd, mem, 2)` (`PW_RENDERFULLCONTENT`). This captures the game canvas even when obscured or placed behind other desktop windows.
+  - *Background Capture (`winctl:capture`, `winctl:CaptureFailed`)*: Obtains BGR frames directly from the client area using `user32.PrintWindow(win.hwnd, mem, 2)` (`PW_RENDERFULLCONTENT`). This captures the game canvas even when obscured or placed behind other desktop windows. Declares explicit `argtypes`/`restype` for all `user32`/`gdi32` calls used, always releases GDI handles, and raises `CaptureFailed` (not a subclass of `WindowNotFound`) if `PrintWindow` or `GetDIBits` returns 0 or if the image remains entirely zero after 3 attempts 0.2 s apart. `frames:grab` turns it into a black frame so polling goes on; the launch check reports it.
   - *Minimized Window Recovery (`winctl:restore_if_minimized`)*: A minimized window has a `0x0` client area and fails capture. It is detected via `user32.IsIconic` and restored using `user32.ShowWindow(win.hwnd, SW_SHOWNOACTIVATE)` and positioned at `HWND_BOTTOM` (`SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOMOVE`), ensuring the window becomes captureable without stealing foreground focus.
   - *Input Injection (`winctl:post_mouse`, `winctl:post_wheel`)*: Sends `WM_LBUTTONDOWN`, `WM_LBUTTONUP`, and `WM_MOUSEMOVE` directly to the window using client coordinates via `PostMessageW`. Wheel scrolling (`WM_MOUSEWHEEL`) translates relative coordinates into screen coordinates.
   - *Pointer Jiggle (`winctl:hover_to`)*: Google Play Games drops clicks if the cursor position has not changed since the preceding event. Before clicking, `hover_to` injects an offset hover event (`HOVER_STEP = 0.004`, ~4 px) followed by a hover at the target position.
@@ -154,7 +157,7 @@ The codebase in `cocmacro/` is divided into cohesive module groups. Every module
   - *Decoupled Protocol (`bot:Game`)*: Defines the interface required by the bot (`screen_is`, `click_button`, `read_resources`, `read_damage`, `read_time_left`, `play_deployment`, `reload_if_disconnected`, etc.), enabling unit testing with `FakeGame` without OS dependencies.
   - *Safe Reading & Retries (`bot:_stable_read`)*: Requires two consecutive matching reads separated by `READ_GAP = 0.4s` to avoid reading during number roll animations. A village that cannot be read is given up after `MAX_READ_TRIES = 4` tries (about 3 s) and skipped; after `unreadable_limit = 5` consecutive unreadable villages the cycle raises `_Stuck` (debug frames are dumped) and the main loop recovers and searches again.
   - *Dialog Recovery (`bot:_reload_if_disconnected`, `game:reload_dialog`, `vision:native_dialog`)*: Detects the "disconnected due to inactivity" dialog by its text, and any other Android dialog of the same family by shape (flat dark box, pale-blue text button), presses its button and waits up to 300 seconds for the village to reload. Checked between attacks and every 5 s while waiting.
-  - *Stuck Recovery (`bot:_Stuck`, `bot:_recover`, `bot:run`)*: Timeouts raise `_Stuck` instead of ending the run. `run` saves a capture, calls `_recover` (dialog, notice, open menu, results, confirmation, scout / battle -> back to the village) and continues, pausing 30 s x recoveries in a row (max 300 s). Only `_Abort` (F8) and a lost window end the run.
+  - *Stuck Recovery (`bot:_Stuck`, `bot:_recover`, `bot:run`)*: Timeouts raise `_Stuck` instead of ending the run. `run` and `_night_loop` notify `on_stuck(reason, screens)` (with `why_not` scores for `home`, `scout`, `battle`, `results`, swallowing errors) before saving a capture, calling `_recover` (dialog, notice, open menu, results, confirmation, scout / battle -> back to the village) and continuing, pausing 30 s x recoveries in a row (max 300 s). Only `_Abort` (F8) and a lost window end the run.
   - *Search Robustness (`bot:_next_village`, `game:click_button`)*: A press of `Siguiente` is verified (the button must disappear) and repeated at a nudged point otherwise; a battle that starts by itself when the scout countdown ends is ended and the search reopened.
   - *Storage & Builder Spending Modes (`bot:spend_free_slots`, `bot:wait_if_full`)*: In "busy" mode, consumes free builders, researchers, and pets on the cheapest upgrades before attacking. In "walls" mode, consumes surplus builders while keeping exactly 1 builder free, and runs the wall routine only when the gold or the elixir storage is full (`bot:_any_storage_full`, `game:storage_levels`), waiting for a builder if none is free. In the other modes, when storages are full, pauses attacks until space is created or upgrades are started.
 - **`cocmacro/game.py`**: Concrete implementation of `bot.Game`.
@@ -196,6 +199,9 @@ The codebase in `cocmacro/` is divided into cohesive module groups. Every module
 - **`cocmacro/accounts.py`**: Multi-account management.
   - *Registry (`accounts:load_registry`, `accounts:save_registry`)*: Manages `data/accounts.json`, storing an ordered list of config filenames up to `MAX_ACCOUNTS = 4`. Primary account is always `config.json` (index 1), secondary accounts are `config_2.json`, `config_3.json`, etc.
   - *Account Lifecycle (`accounts:add_account`, `accounts:remove_account`)*: Creates new account configurations copying base calibration (buttons, regions, aspect ratio, deployment name) from `config.json` while keeping thresholds and mode at defaults. Removing an account unregisters it while preserving the JSON configuration on disk.
+- **`cocmacro/runlog.py`**: Persistent run logs and stuck-event records (no Tk).
+  - *Account Logs (`runlog:write_log`)*: Thread-safe appending of timestamped lines to `data/logs/account_<index>.log` with size rotation (~1 MB, keeping up to 3 `.1`–`.3` backups). Swallows `OSError` so disk issues never stop the bot.
+  - *Stuck Event Log & Analysis (`runlog:write_stuck`, `runlog:count_stuck`, `runlog:normalize_reason`)*: Appends JSON lines (`time`, `reason`, `screens`) to `data/logs/stuck_<index>.jsonl` and provides a pure counter grouping stuck records by digit-normalized reason.
 
 ### 2.6 GUI, Overlay, ViewModel, and Theme
 - **`cocmacro/gui.py`**: Desktop user interface.
@@ -329,6 +335,9 @@ data/
 │   └── *.png                      # Button and screen-state templates (see cocmacro/defaults/templates/ for the shipped set)
 ├── recordings/                    # Deployment recording files
 │   └── default.json               # Recorded mouse events (clicks, drags, wheel, timestamps)
+├── logs/                          # Per-account run logs and stuck event records
+│   ├── account_1.log              # Timestamped log lines (rotated ~1 MB, up to .1..3 backups)
+│   └── stuck_1.jsonl              # Stuck events (JSON lines: time, reason, screens)
 └── debug/                         # Diagnostic failure captures (rolling buffer of 60 images)
     ├── 1/                         # Debug captures for Account 1
     │   ├── HHMMSS_*_loot_frame.png

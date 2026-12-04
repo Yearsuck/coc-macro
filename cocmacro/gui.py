@@ -7,7 +7,7 @@ from pathlib import Path
 from tkinter import messagebox, simpledialog, ttk
 
 from cocmacro import (accounts, __version__, bot, calibrate, config, defaults, frames, game, hotkeys, ocr, overlay, paths,
-                      preflight, recorder, theme, updater, viewmodel as vm, winctl)
+                      preflight, recorder, runlog, theme, updater, viewmodel as vm, winctl)
 from cocmacro.config import format_mmss, parse_mmss
 from cocmacro.theme import BG, BORDER, CARD, DIM, GOLD, MUTED, PINK, TEXT
 
@@ -739,6 +739,7 @@ class AccountPanel(tk.Frame):
 
     # -- helpers -------------------------------------------------------
     def log(self, msg: str):
+        runlog.write_log(DATA, self.index, msg)
         self.q.put(("log", msg))
 
     def _poll(self):
@@ -878,7 +879,8 @@ class AccountPanel(tk.Frame):
                               debug_dir=accounts.debug_dir(DATA, self.cfg_path.name))
             self.bot = bot.Bot(g, self.cfg, self.log, self.stop_ev, dry_run=dry,
                                on_phase=lambda p: self.q.put(("phase", p)),
-                               on_reading=lambda r: self.q.put(("reading", r)))
+                               on_reading=lambda r: self.q.put(("reading", r)),
+                               on_stuck=lambda reason, screens: runlog.write_stuck(DATA, self.index, reason, screens))
             self.log("Simulacion (no pulsa nada)" if dry else "Empezando bucle de ataques (F8 para parar)")
             if dry and self.cfg.mode != "night":
                 self.bot.run_once()

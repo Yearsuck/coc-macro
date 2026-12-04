@@ -42,6 +42,10 @@ class WindowMinimized(Exception):
     pass
 
 
+class CaptureFailed(Exception):
+    pass
+
+
 @dataclass(frozen=True)
 class GameWindow:
     hwnd: int
@@ -338,11 +342,43 @@ def restore_if_minimized(win: GameWindow, api=None, sleep=time.sleep) -> bool:
     raise WindowMinimized("La ventana esta minimizada y no se pudo restaurar")
 
 
-def capture(win: GameWindow) -> np.ndarray:
-    """BGR image of the client area (no title bar), shape (client_h, client_w, 3)."""
-    if not user32.IsWindow(win.hwnd):
-        raise WindowNotFound("La ventana del juego se cerro")
-    restore_if_minimized(win)
+class _BIH(ctypes.Structure):
+    _fields_ = [("biSize", wintypes.DWORD), ("biWidth", wintypes.LONG),
+                ("biHeight", wintypes.LONG), ("biPlanes", wintypes.WORD),
+                ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD),
+                ("biSizeImage", wintypes.DWORD), ("biXPelsPerMeter", wintypes.LONG),
+                ("biYPelsPerMeter", wintypes.LONG), ("biClrUsed", wintypes.DWORD),
+                ("biClrImportant", wintypes.DWORD)]
+
+
+for _fn, _args, _res in (
+    (user32.IsWindow, [wintypes.HWND], wintypes.BOOL),
+    (user32.IsIconic, [wintypes.HWND], wintypes.BOOL),
+    (user32.ShowWindow, [wintypes.HWND, ctypes.c_int], wintypes.BOOL),
+    (user32.SetWindowPos, [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+                           ctypes.c_int, ctypes.c_int, wintypes.UINT], wintypes.BOOL),
+    (user32.GetWindowRect, [wintypes.HWND, ctypes.POINTER(wintypes.RECT)], wintypes.BOOL),
+    (user32.ClientToScreen, [wintypes.HWND, ctypes.POINTER(wintypes.POINT)], wintypes.BOOL),
+    (user32.GetClientRect, [wintypes.HWND, ctypes.POINTER(wintypes.RECT)], wintypes.BOOL),
+    (user32.GetWindowDC, [wintypes.HWND], wintypes.HDC),
+    (user32.PrintWindow, [wintypes.HWND, wintypes.HDC, wintypes.UINT], wintypes.BOOL),
+    (user32.ReleaseDC, [wintypes.HWND, wintypes.HDC], ctypes.c_int),
+    (gdi32.CreateCompatibleDC, [wintypes.HDC], wintypes.HDC),
+    (gdi32.CreateCompatibleBitmap, [wintypes.HDC, ctypes.c_int, ctypes.c_int], wintypes.HBITMAP),
+    (gdi32.SelectObject, [wintypes.HDC, wintypes.HGDIOBJ], wintypes.HGDIOBJ),
+    (gdi32.GetDIBits, [wintypes.HDC, wintypes.HBITMAP, wintypes.UINT, wintypes.UINT,
+                       ctypes.c_void_p, ctypes.c_void_p, wintypes.UINT], ctypes.c_int),
+    (gdi32.DeleteObject, [wintypes.HGDIOBJ], wintypes.BOOL),
+    (gdi32.DeleteDC, [wintypes.HDC], wintypes.BOOL),
+):
+    _fn.argtypes = _args
+    _fn.restype = _res
+
+CAPTURE_TRIES = 3
+CAPTURE_RETRY_S = 0.2
+
+
+def _capture_once(win: GameWindow) -> np.ndarray:
     wr = wintypes.RECT()
     user32.GetWindowRect(win.hwnd, ctypes.byref(wr))
     ww, wh = wr.right - wr.left, wr.bottom - wr.top
@@ -350,32 +386,49 @@ def capture(win: GameWindow) -> np.ndarray:
     user32.ClientToScreen(win.hwnd, ctypes.byref(pt))
     ox, oy = pt.x - wr.left, pt.y - wr.top
     cw, ch = _client_size(win.hwnd)
+    if ww <= 0 or wh <= 0 or cw <= 0 or ch <= 0:
+        raise CaptureFailed("La ventana tiene tamano cero")
 
     hdc = user32.GetWindowDC(win.hwnd)
-    mem = gdi32.CreateCompatibleDC(hdc)
-    bmp = gdi32.CreateCompatibleBitmap(hdc, ww, wh)
-    old = gdi32.SelectObject(mem, bmp)
+    if not hdc:
+        raise CaptureFailed("GetWindowDC fallo")
+    mem = bmp = old = None
     try:
-        user32.PrintWindow(win.hwnd, mem, 2)
-
-        class BIH(ctypes.Structure):
-            _fields_ = [("biSize", wintypes.DWORD), ("biWidth", wintypes.LONG),
-                        ("biHeight", wintypes.LONG), ("biPlanes", wintypes.WORD),
-                        ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD),
-                        ("biSizeImage", wintypes.DWORD), ("biXPelsPerMeter", wintypes.LONG),
-                        ("biYPelsPerMeter", wintypes.LONG), ("biClrUsed", wintypes.DWORD),
-                        ("biClrImportant", wintypes.DWORD)]
-
-        bih = BIH(ctypes.sizeof(BIH), ww, -wh, 1, 32, 0, 0, 0, 0, 0, 0)
+        mem = gdi32.CreateCompatibleDC(hdc)
+        bmp = gdi32.CreateCompatibleBitmap(hdc, ww, wh) if mem else None
+        if not mem or not bmp:
+            raise CaptureFailed("No se pudo crear el bitmap de captura")
+        old = gdi32.SelectObject(mem, bmp)
+        if not user32.PrintWindow(win.hwnd, mem, 2):
+            raise CaptureFailed("PrintWindow devolvio 0")
+        bih = _BIH(ctypes.sizeof(_BIH), ww, -wh, 1, 32, 0, 0, 0, 0, 0, 0)
         buf = ctypes.create_string_buffer(ww * wh * 4)
-        gdi32.GetDIBits(mem, bmp, 0, wh, buf, ctypes.byref(bih), 0)
+        if not gdi32.GetDIBits(mem, bmp, 0, wh, buf, ctypes.byref(bih), 0):
+            raise CaptureFailed("GetDIBits devolvio 0")
     finally:
-        gdi32.SelectObject(mem, old)
-        gdi32.DeleteObject(bmp)
-        gdi32.DeleteDC(mem)
+        if old:
+            gdi32.SelectObject(mem, old)
+        if bmp:
+            gdi32.DeleteObject(bmp)
+        if mem:
+            gdi32.DeleteDC(mem)
         user32.ReleaseDC(win.hwnd, hdc)
     img = np.frombuffer(buf, dtype=np.uint8).reshape(wh, ww, 4)
     return np.ascontiguousarray(img[oy:oy + ch, ox:ox + cw, :3])
+
+
+def capture(win: GameWindow) -> np.ndarray:
+    """BGR image of the client area (no title bar), shape (client_h, client_w, 3)."""
+    if not user32.IsWindow(win.hwnd):
+        raise WindowNotFound("La ventana del juego se cerro")
+    restore_if_minimized(win)
+    for attempt in range(CAPTURE_TRIES):
+        out = _capture_once(win)
+        if out.any():
+            return out
+        if attempt + 1 < CAPTURE_TRIES:
+            time.sleep(CAPTURE_RETRY_S)
+    raise CaptureFailed("La captura devolvio una imagen vacia")
 
 
 def post_mouse(win: GameWindow, kind: Literal["down", "up", "move", "hover"], x: float, y: float) -> None:

@@ -23,7 +23,7 @@ def check(cfg: Config, tpl_dir: Path, rec_dir: Path, dry_run: bool,
     try:
         win = find_window()
         capture(win)
-    except (winctl.WindowNotFound, winctl.WindowMinimized) as e:
+    except (winctl.WindowNotFound, winctl.WindowMinimized, winctl.CaptureFailed) as e:
         return str(e)
     missing = calibration_missing(cfg, tpl_dir)
     if missing:
