@@ -3,6 +3,7 @@
 The troops go in all around the village, just outside the red line when it can be seen (redline.py), and a few seconds later the spells are cast from that ring towards the
 centre, where those troops are walking.
 """
+import contextlib
 import math
 from typing import Callable, Protocol
 
@@ -22,6 +23,7 @@ BURST = 10                   # drops between two looks at the card
 MAX_BURSTS = 10
 SINGLE_TRIES = 6             # points tried for a hero or siege machine before giving up
 READ_TRIES = 3               # looks at the bar before giving up on it
+LINE_BURSTS = 3              # bursts (tries, for a single unit) by the red line before also using the map edge
 MAX_CASTS = 15               # taps for one spell card
 SELECT_S, TAP_S, SHOW_S = 0.03, 0.0, 0.08
 STEP = 7                     # about this many ring points between one drop and the next: neighbours in time are far apart on the field
@@ -58,11 +60,13 @@ class _Over(Exception):
 
 def deploy(scr: Screen, log: Callable[[str], None], check: Callable[[], None], sleep: Callable[[float], None],
            in_battle: Callable[[], bool]) -> bool:
-    """False if no card could be read (nothing was touched). check() raises to stop."""
+    """False if there is no battle with a readable bar (nothing was touched). check() raises to stop."""
+    # a burst of taps keeps the input channel: taking turns with another account tap by tap costs a window switch each
+    held = getattr(scr, "held", contextlib.nullcontext)
     for _ in range(READ_TRIES):                   # one failed capture is a black frame: look again
         frame = scr.grab()
         bar = armybar.cards(frame)
-        if bar:
+        if armybar.plausible(bar) and in_battle():
             break
         check()
         sleep(0.5)
@@ -85,9 +89,10 @@ def deploy(scr: Screen, log: Callable[[str], None], check: Callable[[], None], s
         if scr.tap(*point) is False:        # dropped after waiting for the other account: the screen may be another
             still_on()
 
-    def drop() -> None:
+    def drop(attempt: int) -> None:
         nonlocal turn
-        tap(ring_point(turn, ring))
+        # the line can be misread, and everything beside it is then refused: the edge of the map never is
+        tap(ring_point(turn, ring if attempt < LINE_BURSTS else RING))
         turn += 1
         sleep(TAP_S)
 
@@ -107,20 +112,26 @@ def deploy(scr: Screen, log: Callable[[str], None], check: Callable[[], None], s
             if not select(card.key):
                 continue
             if card.kind == "troop":
-                for _ in range(MAX_BURSTS):
-                    for _ in range(BURST):
-                        drop()
+                for burst in range(MAX_BURSTS):
+                    with held() as got:
+                        if got is False:                  # F8 while waiting for the other account
+                            check()
+                            return True
+                        still_on()                        # the wait may have been long: is the battle still there?
+                        if not select(card.key):          # another account may have had the channel in between
+                            break
+                        for _ in range(BURST):
+                            drop(burst)
                     sleep(SHOW_S)
                     still_on()
-                    # the key again each time: a lost one would leave the taps on another card
-                    if armybar.spent(scr.grab(), card) or not select(card.key):
+                    if armybar.spent(scr.grab(), card):
                         break
                 else:
                     log(f"La tropa {card.key} no se gasta del todo")
             else:
                 # the key is pressed once only: a second press fires the hero's ability
-                for _ in range(SINGLE_TRIES):
-                    drop()
+                for attempt in range(SINGLE_TRIES):
+                    drop(attempt)
                     sleep(SHOW_S * 3)
                     still_on()
                     if armybar.on_field(scr.grab(), card):

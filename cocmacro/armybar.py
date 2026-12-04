@@ -80,6 +80,12 @@ def cards(frame: np.ndarray) -> list[Card]:
     return sorted(found, key=lambda c: c.right)
 
 
+def plausible(bar: list[Card]) -> bool:
+    """A real troop bar has something to fight with and never shows a key twice. The village's own bottom buttons can
+    pass for a few letters."""
+    return any(c.kind in ("troop", "siege", "hero") for c in bar) and len({c.key for c in bar}) == len(bar)
+
+
 def spent(frame: np.ndarray, card: Card) -> bool:
     body = _body(frame, card.right)
     return bool(body.size) and float(body[..., 1].mean()) < SPENT_SATURATION
