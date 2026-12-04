@@ -2,4 +2,5 @@ numpy
 opencv-python
 Pillow
 pynput
+pywebview>=6,<7
 pytest
