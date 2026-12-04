@@ -1,6 +1,7 @@
 import numpy as np
+import pytest
 
-from cocmacro import templates
+from cocmacro import defaults, templates
 
 
 def noise(seed, h=120, w=200):
@@ -153,3 +154,23 @@ def test_an_x_and_a_label_in_the_wrong_place_are_another_dialog(tmp_path, monkey
     moved[100:130, 20:60] = frame[10:40, 250:290]                 # the X far from its corner
     moved[150:175, 100:200] = frame[150:175, 100:200]
     assert templates.match(moved, "upgrade_window", tmp_path) is False
+
+
+@pytest.mark.parametrize("at, seen", [((0.5, 0.5), True), ((0.52, 0.48), True), ((0.2, 0.2), False)])
+def test_a_fixed_button_is_searched_only_around_its_place(tmp_path, at, seen):
+    frame = noise(1, 729, 1296)
+    templates.save_template("back", frame, (0.5, 0.5), (0.06, 0.07), tmp_path)
+    assert templates.match(frame, "back", tmp_path, at=at) is seen
+    if seen:
+        _, (x, y) = templates.score(frame, "back", tmp_path, at=at)      # still relative to the whole frame
+        assert abs(x - 0.5) < 0.005 and abs(y - 0.5) < 0.005
+
+
+def test_the_place_of_a_button_goes_with_its_image(tmp_path):
+    templates.save_template("back", noise(1), (0.4, 0.6), (0.2, 0.3), tmp_path)
+    assert templates.place("back", tmp_path) == (0.4, 0.6)
+    (tmp_path / "next.png").write_bytes((defaults.DIR / "next.png").read_bytes())
+    assert templates.place("next", tmp_path) == defaults.BUTTONS["next"]
+    templates.save_template("end", noise(2), (0.4, 0.6), (0.2, 0.3), tmp_path)
+    (tmp_path / "end.json").unlink()                      # calibrated before places were saved: unknown
+    assert templates.place("end", tmp_path) is None
