@@ -21,4 +21,10 @@ def normalize(frame: np.ndarray) -> np.ndarray:
 
 
 def grab(win: winctl.GameWindow) -> np.ndarray:
-    return normalize(winctl.capture(win))
+    """A capture that failed is a black frame: nothing matches, nothing reads, and whoever is polling looks again.
+    Raising here would surrender a live battle over one bad frame. The launch check asks winctl.capture itself."""
+    try:
+        frame = winctl.capture(win)
+    except winctl.CaptureFailed:
+        frame = np.zeros((max(1, win.client_h or 729), max(1, win.client_w or REF_W), 3), dtype=np.uint8)
+    return normalize(frame)

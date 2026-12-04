@@ -1,6 +1,6 @@
 import pytest
 
-from cocmacro import winctl
+from cocmacro import frames, winctl
 
 
 class FakeUser32:
@@ -327,3 +327,143 @@ def test_a_hover_is_a_move_without_the_button_held(monkeypatch):
     winctl.post_mouse(winctl.GameWindow(1, 100, 100), "hover", 0.5, 0.5)
     winctl.post_mouse(winctl.GameWindow(1, 100, 100), "move", 0.5, 0.5)
     assert posted == [(winctl.WM_MOUSEMOVE, 0), (winctl.WM_MOUSEMOVE, winctl.MK_LBUTTON)]
+
+
+class _FakeCaptureWin32:
+    """Minimal user32 + gdi32 stand-in for testing winctl.capture failure and handle cleanup."""
+
+    def __init__(self, pw_rets=(1,), dib_rets=(1,), fill_sequence=(1,)):
+        self.pw_rets = list(pw_rets)
+        self.dib_rets = list(dib_rets)
+        self.fill_sequence = list(fill_sequence)
+        self.ops = []
+
+    def IsWindow(self, hwnd):
+        return 1
+
+    def IsIconic(self, hwnd):
+        return 0
+
+    def GetWindowRect(self, hwnd, rect_ref):
+        rect_ref._obj.left, rect_ref._obj.top = 0, 0
+        rect_ref._obj.right, rect_ref._obj.bottom = 4, 4
+        return 1
+
+    def ClientToScreen(self, hwnd, pt_ref):
+        pt_ref._obj.x, pt_ref._obj.y = 0, 0
+        return 1
+
+    def GetClientRect(self, hwnd, rect_ref):
+        rect_ref._obj.left, rect_ref._obj.top = 0, 0
+        rect_ref._obj.right, rect_ref._obj.bottom = 4, 4
+        return 1
+
+    def GetWindowDC(self, hwnd):
+        self.ops.append("GetWindowDC")
+        return 101
+
+    def ReleaseDC(self, hwnd, hdc):
+        self.ops.append(("ReleaseDC", hdc))
+        return 1
+
+    def PrintWindow(self, hwnd, mem, flags):
+        self.ops.append("PrintWindow")
+        return self.pw_rets.pop(0) if len(self.pw_rets) > 1 else self.pw_rets[0]
+
+    def CreateCompatibleDC(self, hdc):
+        self.ops.append("CreateCompatibleDC")
+        return 202
+
+    def CreateCompatibleBitmap(self, hdc, w, h):
+        self.ops.append("CreateCompatibleBitmap")
+        return 303
+
+    def SelectObject(self, mem, obj):
+        self.ops.append(("SelectObject", obj))
+        return 404
+
+    def GetDIBits(self, mem, bmp, start, lines, buf, bih_ref, usage):
+        self.ops.append("GetDIBits")
+        fill = self.fill_sequence.pop(0) if len(self.fill_sequence) > 1 else self.fill_sequence[0]
+        if fill:
+            buf[0] = bytes([fill])
+        return self.dib_rets.pop(0) if len(self.dib_rets) > 1 else self.dib_rets[0]
+
+    def DeleteObject(self, bmp):
+        self.ops.append(("DeleteObject", bmp))
+        return 1
+
+    def DeleteDC(self, mem):
+        self.ops.append(("DeleteDC", mem))
+        return 1
+
+
+def test_capture_failed_is_not_window_not_found():
+    assert not issubclass(winctl.CaptureFailed, winctl.WindowNotFound)
+
+
+@pytest.mark.parametrize("pw_ret, dib_ret", [(0, 1), (1, 0)])
+def test_capture_raises_capture_failed_and_releases_gdi_handles(monkeypatch, pw_ret, dib_ret):
+    fake = _FakeCaptureWin32(pw_rets=(pw_ret,), dib_rets=(dib_ret,))
+    monkeypatch.setattr(winctl, "user32", fake)
+    monkeypatch.setattr(winctl, "gdi32", fake)
+
+    with pytest.raises(winctl.CaptureFailed):
+        winctl.capture(winctl.GameWindow(1, 4, 4))
+
+    assert ("SelectObject", 404) in fake.ops
+    assert ("DeleteObject", 303) in fake.ops
+    assert ("DeleteDC", 202) in fake.ops
+    assert ("ReleaseDC", 101) in fake.ops
+
+
+def test_capture_retries_all_zero_image_three_times_then_raises(monkeypatch):
+    fake = _FakeCaptureWin32(fill_sequence=(0, 0, 0))
+    sleeps = []
+    monkeypatch.setattr(winctl, "user32", fake)
+    monkeypatch.setattr(winctl, "gdi32", fake)
+    monkeypatch.setattr(winctl.time, "sleep", sleeps.append)
+
+    with pytest.raises(winctl.CaptureFailed):
+        winctl.capture(winctl.GameWindow(1, 4, 4))
+
+    assert fake.ops.count("PrintWindow") == 3
+    assert sleeps == [0.2, 0.2]
+    assert fake.ops.count(("DeleteObject", 303)) == 3
+    assert fake.ops.count(("DeleteDC", 202)) == 3
+    assert fake.ops.count(("ReleaseDC", 101)) == 3
+
+
+def test_capture_succeeds_after_initial_zero_frame(monkeypatch):
+    fake = _FakeCaptureWin32(fill_sequence=(0, 42))
+    sleeps = []
+    monkeypatch.setattr(winctl, "user32", fake)
+    monkeypatch.setattr(winctl, "gdi32", fake)
+    monkeypatch.setattr(winctl.time, "sleep", sleeps.append)
+
+    img = winctl.capture(winctl.GameWindow(1, 4, 4))
+    assert img.shape == (4, 4, 3) and img.any()
+    assert sleeps == [0.2]
+
+
+def test_capture_win32_functions_declare_argtypes_and_restype():
+    for api, names in (
+        (winctl.user32, ("IsWindow", "IsIconic", "ShowWindow", "SetWindowPos",
+                         "GetWindowRect", "ClientToScreen", "GetClientRect",
+                         "GetWindowDC", "PrintWindow", "ReleaseDC")),
+        (winctl.gdi32, ("CreateCompatibleDC", "CreateCompatibleBitmap",
+                        "SelectObject", "GetDIBits", "DeleteObject", "DeleteDC")),
+    ):
+        for name in names:
+            fn = getattr(api, name)
+            assert fn.argtypes, name
+            assert fn.restype is not None, name
+
+
+def test_a_failed_capture_reaches_the_bot_as_a_black_frame(monkeypatch):
+    def fail(win):
+        raise winctl.CaptureFailed("sin imagen")
+
+    monkeypatch.setattr(winctl, "capture", fail)
+    frame = frames.grab(winctl.GameWindow(1, 648, 365))
+    assert frame.shape[1] == frames.REF_W and not frame.any()
