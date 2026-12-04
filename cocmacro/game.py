@@ -11,6 +11,8 @@ from cocmacro.recorder import Recording
 
 # Template(s) whose presence identifies each screen.
 SCREEN_TEMPLATES = {"home": ["battle"], "scout": ["next"], "confirm": ["ok"], "results": ["back"]}
+# Buttons the game always draws at one place: only looked for around it (templates.place).
+FIXED_PLACE = {"battle", "next", "surrender", "end", "back"}
 DEBUG_KEEP = 60     # newest debug images kept
 # The inactivity dialog took the click at (0.355, 0.571) in one window and only at (0.355, 0.576) in another
 # (measured live), so the press tries a few nearby points, keeping the focus, until the dialog is gone.
@@ -102,7 +104,8 @@ class RealGame:
         self._last_button, self._last_press_at, self._presses = "", 0.0, 0
 
     def _has(self, frame, name: str) -> bool:
-        return templates.match(frame, name, self.tpl_dir)
+        at = templates.place(name, self.tpl_dir) if name in FIXED_PLACE else None
+        return templates.match(frame, name, self.tpl_dir, at=at)
 
     def screen_is(self, name: str) -> bool:
         frame = frames.grab(self.win)
@@ -122,6 +125,8 @@ class RealGame:
                 parts.append(f"falta la imagen '{t}'")
             else:
                 parts.append(f"{t} {found[0]:.2f} de {templates.THRESHOLD:.2f} (mejor sitio {found[1][0]:.2f},{found[1][1]:.2f})")
+                if found[0] >= templates.THRESHOLD and not self._has(frame, t):
+                    parts[-1] += " fuera de su sitio"
         return (f"{'; '.join(parts)}. Ventana {self.win.client_w}x{self.win.client_h}, "
                 f"brillo medio {int(frame.mean())}")
 
