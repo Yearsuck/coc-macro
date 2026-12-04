@@ -50,4 +50,4 @@ How many exist in each group depends on the army.
 
 - Order: troops, siege, heroes; then the spells are cast from the drop ring towards the centre.
 - Drops go all round the village, just outside the red zone line when it is seen.
-
+- Later the maintainer asked for it to be preferred: new accounts default to it; recordings stay selectable.

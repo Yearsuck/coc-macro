@@ -59,6 +59,8 @@ def load(path: Path) -> Config:
         values.setdefault("village", village)
         values.setdefault("upgrade", upgrade)
     cfg = Config(**values)
+    if cfg.deployment == "default" and not (path.parent / "recordings" / "default.json").exists():
+        cfg.deployment = Config.deployment      # the old placeholder: nothing was ever recorded under it
     cfg.buttons = {k: tuple(v) for k, v in cfg.buttons.items()}
     cfg.regions = {k: tuple(v) for k, v in cfg.regions.items()}
     for k, v in DEFAULT_REGIONS.items():

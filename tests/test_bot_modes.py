@@ -1208,3 +1208,11 @@ def test_upgrades_that_never_make_room_are_paused():
     with pytest.raises(bot_module._Abort):
         bot.spend_free_slots()
     assert waits == [bot_module.MAX_SPEND_ROUNDS]
+
+
+@pytest.mark.parametrize("builders, sails", [(None, False), (0, True)])
+def test_walls_in_both_villages_only_sails_on_a_readable_zero(builders, sails):
+    g = ModeGame(slots=[{"builders": builders}], levels=[{"gold": True, "elixir": False}])
+    bot, _, _ = make(g, village="both", upgrade="walls")
+    bot.spend_free_slots()
+    assert bot._both_visit_builder is sails
