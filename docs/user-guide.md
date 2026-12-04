@@ -160,9 +160,10 @@ Choose the village to attack and the upgrade strategy:
 | `Entre ataques` | `Solo atacar` | Attacks continuously without upgrading. |
 | `Entre ataques` | `Mejorar muros` | Attacks until a storage is full, then upgrades walls, keeping one builder free for them. |
 | `Entre ataques` | `Mejorar lo mas barato` | Attacks until a storage is full, then starts the cheapest available upgrade. |
+| `Entre ataques` | `Mejorar lo mas caro` | Attacks until a storage is full, then starts the most expensive upgrade it can pay in the builders list, or in research if builders have none (not compared between lists). |
 | `Entre ataques` | `Mejorar heroes` | Attacks until a storage is full, then starts a hero upgrade. |
 
-With cheapest or heroes: if nothing of that kind can be started, the bot starts any other upgrade, and if nothing at all can be started it checks again every 5 minutes.
+With cheapest, most expensive or heroes: if nothing of that kind can be started, the bot starts any other upgrade, and if nothing at all can be started it checks again every 5 minutes.
 
 ### Additional Rule Options
 

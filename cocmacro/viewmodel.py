@@ -79,6 +79,7 @@ UPGRADES = [
     ("none", "Solo atacar"),
     ("walls", "Mejorar muros"),
     ("cheapest", "Mejorar lo mas barato"),
+    ("expensive", "Mejorar lo mas caro"),
     ("heroes", "Mejorar heroes"),
 ]
 
@@ -111,6 +112,9 @@ UPGRADE_HELP = {
              "Mientras no hay constructor libre, farmea en la aldea pequena.",
     "cheapest": "Ataca hasta llenar un deposito y mejora lo mas barato; si no queda, mejora cualquier cosa. "
                 "Si no puede iniciar nada, vuelve a comprobarlo cada 5 minutos.",
+    "expensive": "Ataca hasta llenar un deposito y mejora lo mas caro que pueda pagar, primero en constructores y "
+                 "luego en investigacion; si no queda, mejora cualquier cosa. Si no puede iniciar nada, "
+                 "vuelve a comprobarlo cada 5 minutos.",
     "heroes": "Ataca hasta llenar un deposito y mejora heroes; si no quedan, mejora cualquier cosa. "
               "Si no puede iniciar nada, vuelve a comprobarlo cada 5 minutos.",
 }
