@@ -147,3 +147,16 @@ def test_nothing_is_touched_when_there_is_no_battle_on_screen():
     scr = FakeBar({"1": 9})
     assert autodeploy.deploy(scr, lambda m: None, lambda: None, lambda s: None, lambda: False) is False
     assert scr.taps == 0 and scr.pressed == []
+
+
+def test_a_misread_red_line_ends_at_the_map_edge(monkeypatch):
+    inside = [(0.5, 0.4 + i / 1000) for i in range(20)]
+    monkeypatch.setattr(redline, "drop_points", lambda frame, field: inside)
+
+    class Refusing(FakeBar):
+        def tap(self, x, y):
+            return super().tap(x, y) if (x, y) not in inside else True
+
+    scr = Refusing({"1": 4, "q": 1})
+    autodeploy.deploy(scr, lambda m: None, lambda: None, lambda s: None, lambda: True)
+    assert scr.left["1"] <= 0 and scr.left["q"] <= 0

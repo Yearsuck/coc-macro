@@ -23,6 +23,7 @@ BURST = 10                   # drops between two looks at the card
 MAX_BURSTS = 10
 SINGLE_TRIES = 6             # points tried for a hero or siege machine before giving up
 READ_TRIES = 3               # looks at the bar before giving up on it
+LINE_BURSTS = 3              # bursts (tries, for a single unit) by the red line before also using the map edge
 MAX_CASTS = 15               # taps for one spell card
 SELECT_S, TAP_S, SHOW_S = 0.03, 0.0, 0.08
 STEP = 7                     # about this many ring points between one drop and the next: neighbours in time are far apart on the field
@@ -88,9 +89,10 @@ def deploy(scr: Screen, log: Callable[[str], None], check: Callable[[], None], s
         if scr.tap(*point) is False:        # dropped after waiting for the other account: the screen may be another
             still_on()
 
-    def drop() -> None:
+    def drop(attempt: int) -> None:
         nonlocal turn
-        tap(ring_point(turn, ring))
+        # the line can be misread, and everything beside it is then refused: the edge of the map never is
+        tap(ring_point(turn, ring if attempt < LINE_BURSTS else RING))
         turn += 1
         sleep(TAP_S)
 
@@ -110,12 +112,12 @@ def deploy(scr: Screen, log: Callable[[str], None], check: Callable[[], None], s
             if not select(card.key):
                 continue
             if card.kind == "troop":
-                for _ in range(MAX_BURSTS):
+                for burst in range(MAX_BURSTS):
                     with held():
                         if not select(card.key):          # another account may have had the channel in between
                             break
                         for _ in range(BURST):
-                            drop()
+                            drop(burst)
                     sleep(SHOW_S)
                     still_on()
                     if armybar.spent(scr.grab(), card):
@@ -124,8 +126,8 @@ def deploy(scr: Screen, log: Callable[[str], None], check: Callable[[], None], s
                     log(f"La tropa {card.key} no se gasta del todo")
             else:
                 # the key is pressed once only: a second press fires the hero's ability
-                for _ in range(SINGLE_TRIES):
-                    drop()
+                for attempt in range(SINGLE_TRIES):
+                    drop(attempt)
                     sleep(SHOW_S * 3)
                     still_on()
                     if armybar.on_field(scr.grab(), card):
