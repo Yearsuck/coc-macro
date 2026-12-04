@@ -1,0 +1,83 @@
+import cv2
+import numpy as np
+import pytest
+
+from cocmacro import armybar, autodeploy, recorder
+
+TOP = 729 - armybar.STRIP_H
+
+
+def bar(cards, spent=(), alive=()):
+    """A made-up troop bar: cards = {key: right edge}; keys with no learnt letter get a plain card."""
+    frame = np.full((729, 1296, 3), 30, dtype=np.uint8)
+    glyphs = armybar._glyphs()
+    for key, right in cards.items():
+        colour = (60, 60, 60) if key in spent else (200, 120, 60)
+        frame[TOP + 27:TOP + 124, right - 72:right + 3] = colour
+        if key in glyphs:
+            g = glyphs[key]
+            frame[TOP + 108:TOP + 108 + g.shape[0], right - g.shape[1]:right] = cv2.cvtColor(g, cv2.COLOR_GRAY2BGR)
+        if key in alive:
+            frame[TOP + 10:TOP + 17, right - 66:right - 6] = (0, 220, 90)
+    return frame
+
+
+ARMY = {"1": 215, "2": 298, "5": 381, "z": 475, "q": 565, "a": 655}
+
+
+def test_the_bar_is_read_by_its_letters_and_unknown_ones_follow_their_neighbour():
+    found = armybar.cards(bar(ARMY))
+    assert [(c.key, c.kind) for c in found] == [
+        ("1", "troop"), ("2", "troop"), ("3", "troop"), ("z", "siege"), ("q", "hero"), ("a", "spell")]
+
+
+@pytest.mark.parametrize("spent, alive, key, is_spent, is_on_field", [
+    ((), (), "1", False, False),
+    (("1",), (), "1", True, True),
+    ((), ("q",), "q", False, True),
+])
+def test_card_states(spent, alive, key, is_spent, is_on_field):
+    card = armybar.Card(key, armybar._kind(key), ARMY[key])
+    frame = bar(ARMY, spent, alive)
+    assert armybar.spent(frame, card) is is_spent
+    assert armybar.on_field(frame, card) is is_on_field
+
+
+class FakeBar:
+    def __init__(self, needs):
+        self.left, self.selected, self.pressed, self.taps = dict(needs), None, [], 0
+
+    def grab(self):
+        return bar(ARMY, spent=[k for k, n in self.left.items() if k.isdigit() and n <= 0],
+                   alive=[k for k, n in self.left.items() if not k.isdigit() and n <= 0])
+
+    def press(self, key):
+        self.selected = key
+        self.pressed.append(key)
+        return True
+
+    def click(self, x, y):
+        self.taps += 1
+        if self.selected in self.left:
+            self.left[self.selected] -= 1
+        return True
+
+
+def test_troops_until_spent_then_siege_and_heroes_pressed_once_and_no_spells():
+    scr = FakeBar({"1": 9, "2": 3, "z": 2, "q": 1})
+    assert autodeploy.deploy(scr, lambda m: None, lambda: None, lambda s: None, lambda: True) is True
+    assert scr.left["1"] <= 0 and scr.left["2"] <= 0 and scr.left["z"] <= 0 and scr.left["q"] <= 0
+    assert scr.pressed.count("z") == 1 and scr.pressed.count("q") == 1 and "a" not in scr.pressed
+    assert scr.pressed.index("2") < scr.pressed.index("z") < scr.pressed.index("q")
+
+
+def test_an_unreadable_bar_touches_nothing():
+    scr = FakeBar({})
+    scr.grab = lambda: np.zeros((729, 1296, 3), dtype=np.uint8)
+    assert autodeploy.deploy(scr, lambda m: None, lambda: None, lambda s: None, lambda: True) is False
+    assert scr.taps == 0 and scr.pressed == []
+
+
+def test_the_automatic_choice_is_offered_without_any_recording(tmp_path):
+    assert recorder.choices(tmp_path) == [recorder.AUTO]
+    assert recorder.load_recording(recorder.AUTO, tmp_path).events == []

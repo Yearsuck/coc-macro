@@ -196,6 +196,9 @@ The codebase in `cocmacro/` is divided into cohesive module groups. Every module
     - `F8`: Emergency stop (stops all running bots and background workers).
     - `F9`: Concludes deployment recording.
 
+- **`cocmacro/armybar.py`**: reads the troop bar (cards, shortcut keys from `key_glyphs.npz`, spent and on-field states). Pure.
+- **`cocmacro/autodeploy.py`**: the "Automatico" deployment: presses each card's key and taps along the edge until it is used; heroes and siege once, spells never.
+
 ### 2.5 Configuration, Defaults, Paths, and Accounts
 - **`cocmacro/config.py`**: Application settings.
   - *`config:Config` Dataclass*: Stores loot minimums (`gold_min`, `elixir_min`), surrender thresholds (`surrender_pct`, `surrender_time_s`), operating mode (`mode`: `"none"`, `"walls"`, `"busy"`), flags (`prioritize_heroes`, `stop_when_full`), selected deployment name, window title, account name, button coordinate map, and region bounding boxes.
