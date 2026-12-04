@@ -48,27 +48,35 @@ class FakeBar:
         self.left, self.selected, self.pressed, self.taps = dict(needs), None, [], 0
 
     def grab(self):
-        return bar(ARMY, spent=[k for k, n in self.left.items() if k.isdigit() and n <= 0],
-                   alive=[k for k, n in self.left.items() if not k.isdigit() and n <= 0])
+        return bar(ARMY, spent=[k for k, n in self.left.items() if (k.isdigit() or k in 'asdf') and n <= 0],
+                   alive=[k for k, n in self.left.items() if k in 'zqwer' and n <= 0])
 
     def press(self, key):
         self.selected = key
         self.pressed.append(key)
         return True
 
-    def click(self, x, y):
+    def tap(self, x, y):
         self.taps += 1
         if self.selected in self.left:
             self.left[self.selected] -= 1
         return True
 
 
-def test_troops_until_spent_then_siege_and_heroes_pressed_once_and_no_spells():
-    scr = FakeBar({"1": 9, "2": 3, "z": 2, "q": 1})
-    assert autodeploy.deploy(scr, lambda m: None, lambda: None, lambda s: None, lambda: True) is True
-    assert scr.left["1"] <= 0 and scr.left["2"] <= 0 and scr.left["z"] <= 0 and scr.left["q"] <= 0
-    assert scr.pressed.count("z") == 1 and scr.pressed.count("q") == 1 and "a" not in scr.pressed
-    assert scr.pressed.index("2") < scr.pressed.index("z") < scr.pressed.index("q")
+def test_troops_then_siege_and_heroes_pressed_once_then_spells_towards_the_centre():
+    scr = FakeBar({"1": 9, "2": 3, "z": 2, "q": 1, "a": 4})
+    waits = []
+    assert autodeploy.deploy(scr, lambda m: None, lambda: None, waits.append, lambda: True) is True
+    assert all(n <= 0 for n in scr.left.values())
+    assert scr.pressed.count("z") == 1 and scr.pressed.count("q") == 1 and scr.pressed.count("a") == 1
+    assert scr.pressed.index("2") < scr.pressed.index("z") < scr.pressed.index("q") < scr.pressed.index("a")
+    assert waits.count(0.5) == autodeploy.SPELL_DELAY_S * 2
+
+
+def test_spells_land_between_the_side_and_the_centre():
+    for turn in range(12):
+        x, y = autodeploy.spell_spot(turn)
+        assert autodeploy.SIDE_FROM[0] < x < autodeploy.CENTRE[0] and autodeploy.SIDE_TO[1] < y < 0.5
 
 
 def test_an_unreadable_bar_touches_nothing():

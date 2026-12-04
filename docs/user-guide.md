@@ -267,4 +267,5 @@ Because these files contain screen captures and configuration details from your 
 ## Despliegue automatico
 
 Elige **Automatico** en Despliegue: el bot lee tu barra de tropas y las suelta con los atajos de teclado del juego,
-asi que puedes cambiar de ejercito sin grabar nada. No lanza hechizos.
+asi que puedes cambiar de ejercito sin grabar nada. Todo entra por el borde superior izquierdo y, unos segundos
+despues, lanza los hechizos entre ese borde y el centro.
