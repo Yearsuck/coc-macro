@@ -18,6 +18,7 @@ The system is organized into distinct functional layers:
 flowchart TD
     subgraph UI ["GUI & User Interaction"]
         GUI["gui.py (App & AccountPanel)"]
+        CTRL["controller.py (Headless Controller)"]
         VM["viewmodel.py (Pure state formatting)"]
         THEME["theme.py (Styles & widgets)"]
         OVERLAY["overlay.py (Click-through Tk overlay)"]
@@ -76,6 +77,14 @@ flowchart TD
     GUI --> PRE
     GUI --> RUNLOG
     GUI --> UPD
+    CTRL --> VM
+    CTRL --> BOT
+    CTRL --> CAL
+    CTRL --> REC
+    CTRL --> PRE
+    CTRL --> RUNLOG
+    CTRL --> UPD
+    CTRL --> GAME
 
     BOT --> DEC
     GUI --> GAME
@@ -203,7 +212,12 @@ The codebase in `cocmacro/` is divided into cohesive module groups. Every module
   - *Account Logs (`runlog:write_log`)*: Thread-safe appending of timestamped lines to `data/logs/account_<index>.log` with size rotation (~1 MB, keeping up to 3 `.1`–`.3` backups). Swallows `OSError` so disk issues never stop the bot.
   - *Stuck Event Log & Analysis (`runlog:write_stuck`, `runlog:count_stuck`, `runlog:normalize_reason`)*: Appends JSON lines (`time`, `reason`, `screens`) to `data/logs/stuck_<index>.jsonl` and provides a pure counter grouping stuck records by digit-normalized reason.
 
-### 2.6 GUI, Overlay, ViewModel, and Theme
+### 2.6 GUI, Controller, Overlay, ViewModel, and Theme
+- **`cocmacro/webapp.py`** and **`cocmacro/webui/`**: Optional pywebview interface selected with `python -m cocmacro --web`. `webapp.Api` exposes controller actions to the local Spanish HTML/CSS/JavaScript UI, queues controller events for polling, and routes calibration overlay events to a dedicated Tk thread. The UI keeps controller logic independent of Tk and uses DOM text nodes for untrusted titles and log messages.
+- **`cocmacro/overlay_thread.py`**: Owns a hidden Tk root and calibration overlays on a dedicated thread, dispatching queued overlay operations so the pywebview UI thread never calls Tk.
+- **`cocmacro/controller.py`**: Headless multi-account application controller (free of Tkinter/pywebview).
+  - *State & Events (`controller:Controller`, `controller:Deps`)*: Loads the account registry (up to `accounts.MAX_ACCOUNTS`), exposes a JSON-serialisable `state()` snapshot (chips, setup steps, phase steps, rules, modes, recordings, window list with `in_use`, counters, `can_start`/`can_calibrate`), and emits JSON-serialisable events (`state`, `log`, `reading`, `overlay`, `update`, `quit`) via a callback without holding internal locks.
+  - *Actions & Concurrency*: Reserves accounts before preflight and window operations, so Stop cannot be lost and accounts cannot be removed mid-start. Rules are applied by key under the controller lock and configuration writes are serialized per account; startup validates and persists its submitted rule snapshot before preflight. Provides per-account actions (`select_window`, `set_rules`, `start`, `stop`, `read_now`, `calibrate`, `calibrate_timer`, `start_record`, `end_record`, `close_account`), global actions (`add_account`, `stop_all`, `end_record_all`, `check_update`, `install_update`, `stuck_summary`, `dispose`), thread-safe window claiming and calibration/recording exclusivity, and injectable `Deps` for testing without Win32 or network access.
 - **`cocmacro/gui.py`**: Desktop user interface.
   - *Architecture (`gui:App`, `gui:AccountPanel`)*: Built with Tkinter. `App` manages the root window, notebook tabs, global hotkeys, and update checks. Each tab embeds an `AccountPanel` representing an independent account.
   - *AccountPanel*: Contains a window selector combobox, setup cards, live reading status, rule inputs, mode selector, deployment selector, execution buttons (Empezar, Parar, Calibrar, Grabar despliegue), and a scrolled text log. The layout follows the real width of the panel (`_relayout`: two columns from `WIDE_FROM`, one below; tiles, rules and buttons re-grid; every wrapping label takes its container's width) and the window is freely resizable. Cards and log sit in a vertical `PanedWindow`: the divider follows one rule (cards whole if the log keeps its size, else the log keeps it and the cards scroll) until the user drags it.
@@ -217,7 +231,7 @@ The codebase in `cocmacro/` is divided into cohesive module groups. Every module
 - **`cocmacro/theme.py`**: Visual design and styling.
   - *Palette & Components (`theme:card`, `theme:label`, `theme:button`, `theme:entry`, `theme:apply_ttk_style`)*: Dark theme color palette (dark background `#14181f`, card background `#1d232d`, gold accent `#f2c14e`, green `#238636`, danger `#c93c37`). Configures TTK styles for dark Comboboxes and Scrollbars.
 - **`cocmacro/__main__.py`**: Application entry point.
-  - Calls `cocmacro.gui.main()`, which verifies the Supercell warning acceptance flag (`data/accepted.flag`) before starting the Tk event loop.
+  - Calls `cocmacro.gui.main()` by default, or opens `cocmacro.webapp` with `--web`. Both interfaces verify the Supercell warning acceptance flag (`data/accepted.flag`) before allowing game actions.
 - **`cocmacro/__init__.py`**: Package initialization exposing `__version__ = "0.15.1"`.
 
 ### 2.7 Updater and Preflight
@@ -226,7 +240,7 @@ The codebase in `cocmacro/` is divided into cohesive module groups. Every module
 - **`cocmacro/updater.py`**: Self-update mechanism.
   - *GitHub Releases (`updater:check`, `updater:find_update`)*: Queries the GitHub releases API for latest release metadata. Compares versions semantically (`parse_version`, `is_newer`).
   - *Integrity Verification (`updater:download`)*: Downloads new executable assets and verifies SHA-256 hashes matching the release notes or asset digest before allowing installation.
-  - *In-Place Replacement (`updater:apply_update`)*: On Windows, running executables cannot be overwritten directly. The updater renames `CoCMacro.exe` to `CoCMacro.old.exe`, moves `CoCMacro.new.exe` to `CoCMacro.exe`, and spawns the new process with `PYINSTALLER_RESET_ENVIRONMENT=1`. Old binaries are cleaned up on subsequent launches (`cleanup_old`).
+  - *In-Place Replacement (`updater:apply_update`)*: On Windows, running executables cannot be overwritten directly. The updater renames `CoCMacro.exe` to `CoCMacro.old.exe`, moves `CoCMacro.new.exe` to `CoCMacro.exe`, and spawns the new process with `PYINSTALLER_RESET_ENVIRONMENT=1`, preserving launch arguments such as `--web`. Old binaries are cleaned up on subsequent launches (`cleanup_old`).
 
 ---
 
@@ -294,6 +308,7 @@ The attack loop executes continuously in a background thread for each active acc
 
 ### 4.1 Threading Architecture
 - **Tkinter Main Thread**: Owns the graphical window, event dispatch loop, user inputs, and periodic polling (`root.after(50, panel._poll)`). The Tkinter event loop must never be blocked by I/O, sleeps, or network calls.
+- **Web UI**: The pywebview UI polls controller events about every 200 ms and refreshes state periodically. Its JavaScript API methods call the headless controller; `overlay_thread.py` owns a separate Tk event loop for calibration feedback.
 - **Account Worker Threads**: Each active account runs its automation within a separate daemon thread (`threading.Thread(target=job, daemon=True)`). Each thread maintains its own `bot.Bot` instance and `threading.Event` stop flag.
 - **Global Hotkey Thread**: `pynput.keyboard.GlobalHotKeys` runs on its own OS hook thread. It never performs Tk operations or bot logic directly; instead, it dispatches events into the thread-safe `panel.q` message queues.
 
