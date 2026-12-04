@@ -2,7 +2,7 @@ import cv2
 import numpy as np
 import pytest
 
-from cocmacro import armybar, autodeploy, recorder
+from cocmacro import armybar, autodeploy, recorder, redline
 
 TOP = 729 - armybar.STRIP_H
 
@@ -93,3 +93,16 @@ def test_an_unreadable_bar_touches_nothing():
 def test_the_automatic_choice_is_offered_without_any_recording(tmp_path):
     assert recorder.choices(tmp_path) == [recorder.AUTO]
     assert recorder.load_recording(recorder.AUTO, tmp_path).events == []
+
+
+def test_drops_go_just_outside_the_red_line_and_none_without_it():
+    frame = np.full((729, 1296, 3), (40, 170, 90), dtype=np.uint8)
+    assert redline.drop_points(frame, autodeploy.EDGE) == []
+    cx, cy, a, b = 648, 306, 300, 225                        # a diamond along the isometric diagonals
+    corners = np.array([(cx - a, cy), (cx, cy - b), (cx + a, cy), (cx, cy + b)], dtype=np.int32)
+    colour = cv2.cvtColor(np.uint8([[[20, 215, 190]]]), cv2.COLOR_HSV2BGR)[0, 0].tolist()
+    cv2.polylines(frame, [corners], True, colour, 2)
+    points = redline.drop_points(frame, autodeploy.EDGE)
+    assert len(points) >= redline.MIN_SECTORS
+    outside = [abs(x * 1296 - cx) / a + abs(y * 729 - cy) / b > 1.0 for x, y in points]
+    assert all(outside)

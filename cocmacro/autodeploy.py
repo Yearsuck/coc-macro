@@ -1,11 +1,11 @@
 """Deploy whatever army is loaded, with the keyboard shortcuts of the troop bar instead of a recording.
 
-The troops go in all around the village, and a few seconds later the spells are cast from that ring towards the
+The troops go in all around the village, just outside the red line when it can be seen (redline.py), and a few seconds later the spells are cast from that ring towards the
 centre, where those troops are walking.
 """
 from typing import Callable, Protocol
 
-from cocmacro import armybar
+from cocmacro import armybar, redline
 from cocmacro.recorder import AUTO as NAME
 
 # The edge of the field zoomed all the way out, clockwise from the left corner; the top and the bottom reach higher
@@ -34,9 +34,9 @@ class Screen(Protocol):
     def tap(self, x: float, y: float) -> bool: ...      # a short click: live, 15 ms presses were all taken
 
 
-def spell_spot(turn: int) -> tuple[float, float]:
+def spell_spot(turn: int, ring=RING) -> tuple[float, float]:
     """Where cast number `turn` goes: round the ring, a half and three quarters of the way in."""
-    x, y = RING[turn * STEP % len(RING)]
+    x, y = ring[turn * STEP % len(ring)]
     depth = 0.5 if turn % 3 < 2 else 0.75
     return x + (CENTRE[0] - x) * depth, y + (CENTRE[1] - y) * depth
 
@@ -44,11 +44,15 @@ def spell_spot(turn: int) -> tuple[float, float]:
 def deploy(scr: Screen, log: Callable[[str], None], check: Callable[[], None], sleep: Callable[[float], None],
            in_battle: Callable[[], bool]) -> bool:
     """False if no card could be read (nothing was touched). check() raises to stop."""
-    bar = armybar.cards(scr.grab())
+    frame = scr.grab()
+    bar = armybar.cards(frame)
     if not bar:
         log("No consigo leer la barra de tropas")
         return False
     log("Despliegue automatico: " + " ".join(c.key.upper() for c in bar))
+    ring = redline.drop_points(frame, EDGE)       # read now: dropping the first troop starts the battle
+    log(f"Linea roja: {'vista' if ring else 'no se ve, uso el borde del mapa'}")
+    ring = ring or RING
     turn = 0
 
     def select(key: str) -> None:
@@ -59,7 +63,7 @@ def deploy(scr: Screen, log: Callable[[str], None], check: Callable[[], None], s
     def drop() -> None:
         nonlocal turn
         check()
-        scr.tap(*RING[turn * STEP % len(RING)])
+        scr.tap(*ring[turn * STEP % len(ring)])
         turn += 1
         sleep(TAP_S)
 
@@ -101,7 +105,7 @@ def deploy(scr: Screen, log: Callable[[str], None], check: Callable[[], None], s
         select(card.key)
         for _ in range(MAX_CASTS):
             check()
-            scr.tap(*spell_spot(cast))
+            scr.tap(*spell_spot(cast, ring))
             cast += 1
             sleep(CAST_GAP_S)
             if armybar.spent(scr.grab(), card) or not in_battle():

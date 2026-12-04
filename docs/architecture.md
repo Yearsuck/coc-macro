@@ -197,6 +197,7 @@ The codebase in `cocmacro/` is divided into cohesive module groups. Every module
     - `F9`: Concludes deployment recording.
 
 - **`cocmacro/armybar.py`**: reads the troop bar (cards, shortcut keys from `key_glyphs.npz`, spent and on-field states). Pure.
+- **`cocmacro/redline.py`**: finds the orange line round the red zone (isometric segments) and returns drop points just outside it. Pure.
 - **`cocmacro/autodeploy.py`**: the "Automatico" deployment: presses each card's key and taps all round the village until it is used; heroes and siege once, then the spells towards the centre.
 
 ### 2.5 Configuration, Defaults, Paths, and Accounts
