@@ -217,15 +217,27 @@ def test_upgrade_surplus_runs_the_busy_routine_for_builders_only_leaving_one(tmp
     assert seen == {"only": ("builders",), "keep": {"builders": 1}}
 
 
-def test_upgrade_busy_passes_the_hero_toggle_but_the_walls_surplus_does_not(tmp_path, monkeypatch):
+def test_upgrade_busy_does_not_read_or_pass_the_hero_toggle(tmp_path, monkeypatch):
     from cocmacro import upgrades
     g, _ = make(tmp_path, monkeypatch, "f004.png")
     calls = []
     monkeypatch.setattr(upgrades, "upgrade_busy", lambda *a, **kw: calls.append(kw) or True)
-    g.cfg.prioritize_heroes = True
     g.upgrade("busy", lambda s: None, lambda: None)
     g.upgrade("surplus", lambda s: None, lambda: None)
-    assert calls[0].get("heroes") is True and "heroes" not in calls[1]
+    assert calls == [{}, {"only": ("builders",), "keep": {"builders": 1}}]
+
+
+def test_upgrade_routes_heroes_and_expensive_modes(tmp_path, monkeypatch):
+    from cocmacro import upgrades
+    g, _ = make(tmp_path, monkeypatch, "f004.png")
+    calls = []
+    monkeypatch.setattr(upgrades, "upgrade_busy", lambda *a, **kw: calls.append(kw) or True)
+    assert g.upgrade("heroes", lambda s: None, lambda: None) is True
+    assert g.upgrade("expensive", lambda s: None, lambda: None) is True
+    assert calls == [
+        {"only": ("builders",), "hero_only": True},
+        {"expensive": True},
+    ]
 
 
 def test_inactivity_dialog_reflects_the_template(tmp_path, monkeypatch):

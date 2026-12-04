@@ -98,7 +98,10 @@ def test_fresh_data_dir_one_account_setup_and_json_serializable(tmp_path):
         assert acc["can_calibrate"] is True
         assert len(acc["chips"]) == 3
         assert len(acc["setup_steps"]) == 2
-        assert len(acc["modes"]) == len(vm.MODES)
+        assert len(acc["rules"]["villages"]) == len(vm.VILLAGES)
+        assert len(acc["rules"]["upgrades"]) == len(vm.UPGRADES)
+        assert acc["rules"]["village"] == "main"
+        assert acc["rules"]["upgrade"] == "none"
         assert acc["rules"]["surrender_time"] == "2:20"
     finally:
         ctrl.dispose()
@@ -214,6 +217,8 @@ def test_calibrate_or_record_while_other_account_runs_is_refused(tmp_path, actio
     {"surrender_pct": "x"},
     {"surrender_time": "invalid"},
     {"gold_min": 12.5},
+    {"village": "unknown"},
+    {"upgrade": "unknown"},
 ])
 def test_set_rules_invalid_returns_error_and_leaves_config_unchanged(tmp_path, bad_patch):
     _, _, _, emit = _collector()
@@ -223,7 +228,21 @@ def test_set_rules_invalid_returns_error_and_leaves_config_unchanged(tmp_path, b
         err = ctrl.set_rules(1, bad_patch)
         assert isinstance(err, str) and err
         assert ctrl.state()["accounts"][0]["rules"] == before
-        assert config.load(tmp_path / "config.json").gold_min == before["gold_min"]
+        saved = config.load(tmp_path / "config.json")
+        assert saved.gold_min == before["gold_min"]
+        assert saved.village == before["village"] and saved.upgrade == before["upgrade"]
+    finally:
+        ctrl.dispose()
+
+
+def test_set_rules_roundtrips_every_village_and_upgrade_choice(tmp_path):
+    ctrl = Controller(tmp_path, lambda _ev: None, deps=_make_deps())
+    try:
+        for field, choices in (("village", vm.VILLAGES), ("upgrade", vm.UPGRADES)):
+            for key, _label in choices:
+                assert ctrl.set_rules(1, {field: key}) is None
+                assert ctrl.state()["accounts"][0]["rules"][field] == key
+                assert getattr(config.load(tmp_path / "config.json"), field) == key
     finally:
         ctrl.dispose()
 
@@ -255,15 +274,17 @@ def test_set_rules_valid_saves_and_rejected_while_running(tmp_path):
             "elixir_min": 600000,
             "surrender_pct": 65,
             "surrender_time": "1:30",
-            "mode": "busy",
+            "village": "both",
+            "upgrade": "cheapest",
             "stop_when_full": True,
-            "prioritize_heroes": True,
             "deployment": "d",
         })
         assert err is None
         saved = config.load(tmp_path / "config.json")
         assert (saved.gold_min, saved.elixir_min, saved.surrender_pct, saved.surrender_time_s) == (750000, 600000, 65, 90)
-        assert saved.mode == "busy" and saved.stop_when_full is True and saved.prioritize_heroes is True
+        assert saved.village == "both" and saved.upgrade == "cheapest" and saved.stop_when_full is True
+        assert ctrl.state()["accounts"][0]["rules"]["village"] == "both"
+        assert ctrl.state()["accounts"][0]["rules"]["upgrade"] == "cheapest"
 
         ctrl.start(1, dry=False)
         assert started.wait(timeout=2.0)
@@ -435,9 +456,9 @@ def test_start_validates_and_saves_rules_before_running(tmp_path):
             "elixir_min": "234567",
             "surrender_pct": "70",
             "surrender_time": "1:30",
-            "mode": "none",
+            "village": "main",
+            "upgrade": "none",
             "stop_when_full": True,
-            "prioritize_heroes": False,
             "deployment": "d",
             "auto_check_updates": True,
         })

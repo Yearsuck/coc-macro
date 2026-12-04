@@ -83,7 +83,8 @@ def test_next_file(tmp_path):
 def test_account_config():
     base = config.Config(
         gold_min=999999,
-        mode="walls",
+        village="both",
+        upgrade="expensive",
         deployment="recorded_run",
         window_title="Clash of Clans - Base",
         account_name="Base",
@@ -108,7 +109,8 @@ def test_account_config():
 
     # Settings reset to defaults
     assert copy_cfg.gold_min == 500000
-    assert copy_cfg.mode == "none"
+    assert copy_cfg.village == "main"
+    assert copy_cfg.upgrade == "none"
     assert copy_cfg.deployment == "recorded_run"        # recordings are shared: same attack to start with
     assert copy_cfg.window_title == ""
     assert copy_cfg.account_name == ""

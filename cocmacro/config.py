@@ -21,8 +21,9 @@ class Config:
     surrender_pct: int = 50
     surrender_time_s: int = 140  # surrender when the clock shows less than this (2:20); 0 = off
     auto_check_updates: bool = True
-    mode: str = "none"             # "none" | "walls" | "busy": what to do between attacks
-    prioritize_heroes: bool = False  # busy mode: upgrade a hero first (Heroe filter) when one can be upgraded
+    village: str = "main"          # "main" | "builder" | "both"
+    upgrade: str = "none"          # "none" | "walls" | "cheapest" | "expensive" | "heroes"
+    prioritize_heroes: bool = False  # retained for migration from old configurations
     stop_when_full: bool = False   # do not attack while the gold and elixir storages are full
     deployment: str = "default"
     window_title: str = ""
@@ -45,7 +46,21 @@ def load(path: Path) -> Config:
         return Config()
     raw = json.loads(path.read_text(encoding="utf-8"))
     known = {f.name for f in fields(Config)}
-    cfg = Config(**{k: v for k, v in raw.items() if k in known})
+    values = {k: v for k, v in raw.items() if k in known}
+    old_mode = raw.get("mode")
+    migration = {
+        "none": ("main", "none"),
+        "walls": ("main", "walls"),
+        "night": ("builder", "none"),
+        "busy": ("main", "heroes" if raw.get("prioritize_heroes") else "cheapest"),
+    }
+    if isinstance(old_mode, str) and old_mode in migration:
+        village, upgrade = migration[old_mode]
+        values.setdefault("village", village)
+        values.setdefault("upgrade", upgrade)
+    if values.get("upgrade") == "expensive":
+        values["upgrade"] = "none"          # not offered yet: never spend on something else instead
+    cfg = Config(**values)
     cfg.buttons = {k: tuple(v) for k, v in cfg.buttons.items()}
     cfg.regions = {k: tuple(v) for k, v in cfg.regions.items()}
     for k, v in DEFAULT_REGIONS.items():

@@ -29,7 +29,7 @@ flowchart TD
     subgraph CORE ["Bot State Machine & Decisions"]
         BOT["bot.py (Bot FSM thread)"]
         DEC["decisions.py (Pure attack/surrender rules)"]
-        UPG["upgrades.py (Walls & busy builder routines)"]
+        UPG["upgrades.py (Walls & building upgrades)"]
     end
 
     subgraph BACKEND ["Backend Abstraction"]
@@ -169,17 +169,17 @@ The codebase in `cocmacro/` is divided into cohesive module groups. Every module
   - *Dialog Recovery (`bot:_reload_if_disconnected`, `game:reload_dialog`, `vision:native_dialog`)*: Detects the "disconnected due to inactivity" dialog by its text, and any other Android dialog of the same family by shape (flat dark box, pale-blue text button), presses its button and waits up to 300 seconds for the village to reload. Checked between attacks and every 5 s while waiting.
   - *Stuck Recovery (`bot:_Stuck`, `bot:_recover`, `bot:run`)*: Timeouts raise `_Stuck` instead of ending the run. `run` and `_night_loop` notify `on_stuck(reason, screens)` (with `why_not` scores for `home`, `scout`, `battle`, `results`, swallowing errors) before saving a capture, calling `_recover` (dialog, notice, open menu, results, confirmation, scout / battle -> back to the village) and continuing, pausing 30 s x recoveries in a row (max 300 s). Only `_Abort` (F8) and a lost window end the run.
   - *Search Robustness (`bot:_next_village`, `game:click_button`)*: A press of `Siguiente` is verified (the button must disappear) and repeated at a nudged point otherwise; a battle that starts by itself when the scout countdown ends is ended and the search reopened.
-  - *Storage & Builder Spending Modes (`bot:spend_free_slots`, `bot:wait_if_full`)*: In "busy" mode, consumes free builders, researchers, and pets on the cheapest upgrades before attacking. In "walls" mode, consumes surplus builders while keeping exactly 1 builder free, and runs the wall routine only when the gold or the elixir storage is full (`bot:_any_storage_full`, `game:storage_levels`), waiting for a builder if none is free. In the other modes, when storages are full, pauses attacks until space is created or upgrades are started.
+  - *Storage & Builder Spending Modes (`bot:spend_free_slots`, `bot:wait_if_full`)*: The `upgrade` choice is `none`, `walls`, `cheapest`, `expensive`, or `heroes`. `none` is attack-only; `walls` retains the reserved-builder and wall-upgrade behavior. The other upgrade choices wait until gold or elixir is full, then try the selected routine (with `cheapest` mapped to `busy` and a `busy` fallback for `expensive` and `heroes`); when nothing can be started they check again every 300 seconds unless `stop_when_full` is enabled. Storage readings use the repeated-read robustness of `bot:_any_storage_full` and `game:storage_levels`.
 - **`cocmacro/game.py`**: Concrete implementation of `bot.Game`.
   - *`game:RealGame`*: Bridges `bot.Bot` with `winctl`, `frames`, `ocr`, `templates`, and `vision`.
   - *Screen Identification (`game:RealGame.screen_is`)*: Matches screen templates (`SCREEN_TEMPLATES`: `home` -> `battle`, `scout` -> `next`, `confirm` -> `ok`, `results` -> `back`). The `battle` screen is identified by the presence of `surrender` or `end` and the absence of `next`.
   - *Diagnostic Frame Dumps (`game:RealGame.dump_debug`)*: Saves full frames and cropped regions to `data/debug/<account>/` upon failed reads, maintaining a rolling buffer of 60 newest images (`DEBUG_KEEP = 60`).
-- **`cocmacro/builder_base.py`**: Builder Base farming, run by walls mode while it waits for a builder and, alone, by the `night` mode (`bot:_night_loop`: visits until the Builder Base gold is full, then stops). `farm` resets the camera, sails there by boat, attacks up to `VISIT_ATTACKS` times, looks for the elixir cart and sails back; it returns `full` once the Builder Base gold storage is full. Troops are dropped on points around the village for every card whose body is still blue (`waiting_cards`), which covers the first stage, stage 2 and drops refused by the red zone. `leave` gets the game out of any Builder Base screen, since the main-village routines must never run there.
+- **`cocmacro/builder_base.py`**: Builder Base farming, run by walls mode while it waits for a builder and by the `builder` village choice (`bot:_night_loop`: visits until Builder Base gold is full, then stops). With `village="both"`, the bot farms the main-village choice until it has nothing to do, farms the Builder Base until its gold is full, then returns to the main village and repeats. `farm` resets the camera, sails there by boat, attacks up to `VISIT_ATTACKS` times, looks for the elixir cart and sails back; it returns `full` once the Builder Base gold storage is full. Troops are dropped on points around the village for every card whose body is still blue (`waiting_cards`), which covers the first stage, stage 2 and drops refused by the red zone. `leave` gets the game out of any Builder Base screen, since the main-village routines must never run there.
 - **`cocmacro/upgrades.py`**: Automated village upgrades.
   - *Screen Protocol (`upgrades:Screen`)*: Protocol abstracting capture, clicks, template checks, camera zoom out, and wall detection.
   - *Wall Selection (`upgrades:_select_cheapest_wall`)*: Opens Construir, sets the elixir filter plus `Coste min.` (then gold, for walls below level 9), scrolls the list with `_Screen.drag` until a `Muro x N` row (`wall_row_name`, found with `templates.find_all`) shows, taps it on its name and closes the menu; the wall stays selected and the bar is checked with `wall_panel`. It answers `selected`, `none` (no wall row) or `failed`, and on `failed` `upgrade_walls` falls back to the colour-based selection (`_select_wall_on_screen`). `_allowed_row` skips wall rows in the busy/surplus modes and `_first_row_upgrade` clears the resource filters the wall routine leaves.
   - *Wall Upgrade Routine (`upgrades:upgrade_walls`)*: Selects the wall (list first; the old path zooms camera out (`_Screen.zoom_out`), clicks the wall block (`wall_spot`), opens the bulk upgrade panel (`wall_more`), clicks `wall_add1` repeatedly (up to `MAX_ADDS = 250`) until the resource price turns red, removes one or two walls (`wall_remove`) to restore an affordable cost, confirms the upgrade, and resets the village view by cycling the Construir menu).
-  - *Building Upgrade Routine (`upgrades:upgrade_busy`)*: Opens the Construir menu, inspects tabs (`builders`, `researchers`, `pets`), selects filters (Permanente + Coste min, or Heroe if `prioritize_heroes` is enabled), skips forbidden siege machines (`skip_arrojatroncos`, `skip_destructor`, `skip_tiradora`), checks that row cost is not red, confirms the upgrade, and closes the menu.
+  - *Building Upgrade Routine (`upgrades:upgrade_busy`)*: Opens the Construir menu, inspects tabs (`builders`, `researchers`, `pets`), selects the requested filter (Permanente + Coste min for `busy`, Heroe for `heroes`), skips forbidden siege machines (`skip_arrojatroncos`, `skip_destructor`, `skip_tiradora`), checks that row cost is not red, confirms the upgrade, and closes the menu.
 
 ### 2.4 Input, Player, and Recorder
 - **`cocmacro/recorder.py`**: Human deployment capture.
@@ -202,7 +202,7 @@ The codebase in `cocmacro/` is divided into cohesive module groups. Every module
 
 ### 2.5 Configuration, Defaults, Paths, and Accounts
 - **`cocmacro/config.py`**: Application settings.
-  - *`config:Config` Dataclass*: Stores loot minimums (`gold_min`, `elixir_min`), surrender thresholds (`surrender_pct`, `surrender_time_s`), operating mode (`mode`: `"none"`, `"walls"`, `"busy"`), flags (`prioritize_heroes`, `stop_when_full`), selected deployment name, window title, account name, button coordinate map, and region bounding boxes.
+  - *`config:Config` Dataclass*: Stores loot minimums (`gold_min`, `elixir_min`), surrender thresholds (`surrender_pct`, `surrender_time_s`), village choice (`village`: `"main"`, `"builder"`, `"both"`), upgrade choice (`upgrade`: `"none"`, `"walls"`, `"cheapest"`, `"expensive"`, `"heroes"`), the legacy `prioritize_heroes` flag, `stop_when_full`, selected deployment name, window title, account name, button coordinate map, and region bounding boxes. `config:load` migrates old `mode` values (`none`, `walls`, `night`, `busy`) to the new choices, mapping old busy-with-hero-priority to `heroes`.
   - *Persistence (`config:load`, `config:save`)*: Reads and writes JSON format. Validates that regions represent valid non-degenerate bounding boxes (`config:region_ok`).
   - *Time Utilities (`config:parse_mmss`, `config:format_mmss`)*: Parses strings like `"2:20"` into integer seconds (`140`) and formats seconds back to `"m:ss"`.
 - **`cocmacro/defaults.py`**: Pre-shipped calibration.
@@ -212,7 +212,7 @@ The codebase in `cocmacro/` is divided into cohesive module groups. Every module
   - *Data Directory (`paths:data_dir`)*: Resolves the persistent `data/` directory adjacent to `CoCMacro.exe` when packaged with PyInstaller (`getattr(sys, "frozen", False)`), or `./data` relative to current working directory when run from source.
 - **`cocmacro/accounts.py`**: Multi-account management.
   - *Registry (`accounts:load_registry`, `accounts:save_registry`)*: Manages `data/accounts.json`, storing an ordered list of config filenames up to `MAX_ACCOUNTS = 4`. Primary account is always `config.json` (index 1), secondary accounts are `config_2.json`, `config_3.json`, etc.
-  - *Account Lifecycle (`accounts:add_account`, `accounts:remove_account`)*: Creates new account configurations copying base calibration (buttons, regions, aspect ratio, deployment name) from `config.json` while keeping thresholds and mode at defaults. Removing an account unregisters it while preserving the JSON configuration on disk.
+  - *Account Lifecycle (`accounts:add_account`, `accounts:remove_account`)*: Creates new account configurations copying base calibration (buttons, regions, aspect ratio, deployment name) from `config.json` while keeping thresholds, village, and upgrade choices at defaults. Removing an account unregisters it while preserving the JSON configuration on disk.
 - **`cocmacro/runlog.py`**: Persistent run logs and stuck-event records (no Tk).
   - *Account Logs (`runlog:write_log`)*: Thread-safe appending of timestamped lines to `data/logs/account_<index>.log` with size rotation (~1 MB, keeping up to 3 `.1`–`.3` backups). Swallows `OSError` so disk issues never stop the bot.
   - *Stuck Event Log & Analysis (`runlog:write_stuck`, `runlog:count_stuck`, `runlog:normalize_reason`)*: Appends JSON lines (`time`, `reason`, `screens`) to `data/logs/stuck_<index>.jsonl` and provides a pure counter grouping stuck records by digit-normalized reason.
@@ -260,8 +260,8 @@ The attack loop executes continuously in a background thread for each active acc
  1. Pre-Cycle Maintenance
     ├── Check & reload if session disconnected (reload_if_disconnected)
     ├── Close lingering upgrade windows or Build menu (close_menu)
-    ├── Spend free builders / researchers / pets if in "busy" or "walls" mode (spend_free_slots)
-    └── Wait if storages are full (wait_if_full)
+    ├── Apply the selected upgrade choice when storages are full (spend_free_slots)
+    └── Wait or switch villages when storages are full (wait_if_full)
        │
        ▼
  2. Initiate Search
