@@ -30,6 +30,8 @@ class Recording:
 
 
 def save_recording(rec: Recording, dir: Path) -> Path:
+    if rec.name == AUTO:                 # that name means the automatic deployment: the recording would be hidden
+        rec.name = f"{AUTO} (grabado)"
     dir = Path(dir)
     dir.mkdir(parents=True, exist_ok=True)
     path = dir / f"{rec.name}.json"

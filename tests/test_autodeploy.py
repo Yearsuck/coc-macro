@@ -104,5 +104,30 @@ def test_drops_go_just_outside_the_red_line_and_none_without_it():
     cv2.polylines(frame, [corners], True, colour, 2)
     points = redline.drop_points(frame, autodeploy.EDGE)
     assert len(points) >= redline.MIN_SECTORS
+    assert not any(redline.over_buttons(x, y) for x, y in points)
     outside = [abs(x * 1296 - cx) / a + abs(y * 729 - cy) / b > 1.0 for x, y in points]
     assert all(outside)
+
+
+@pytest.mark.parametrize("size", range(12, 37))
+def test_every_point_of_a_ring_of_any_length_is_used_before_one_repeats(size):
+    ring = [(i, i) for i in range(size)]
+    assert len({autodeploy.ring_point(t, ring) for t in range(size)}) == size
+
+
+def test_nothing_is_tapped_once_the_battle_is_over_or_when_a_key_is_not_taken():
+    over = FakeBar({"1": 9})
+    over.tap = lambda x, y: setattr(over, "taps", over.taps + 1) or False      # dropped: another account held input
+    state = iter([True])
+    autodeploy.deploy(over, lambda m: None, lambda: None, lambda s: None, lambda: next(state, False))
+    assert over.taps == 1
+    deaf = FakeBar({"1": 9, "z": 1, "a": 1})
+    deaf.press = lambda key: False
+    autodeploy.deploy(deaf, lambda m: None, lambda: None, lambda s: None, lambda: True)
+    assert deaf.taps == 0
+
+
+def test_a_recording_cannot_take_the_automatic_name(tmp_path):
+    rec = recorder.Recording(recorder.AUTO, 1.78, [])
+    recorder.save_recording(rec, tmp_path)
+    assert rec.name != recorder.AUTO and recorder.list_recordings(tmp_path) == [rec.name]

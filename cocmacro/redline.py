@@ -18,6 +18,11 @@ MIN_SECTORS = 12             # fewer seen than this: the line was not found, wha
 INNER = 0.6                  # a point this much closer in than the usual one is a stray piece inside the village
 
 
+def over_buttons(x: float, y: float) -> bool:
+    """Between the two bottom corners the game draws its own buttons: never tapped."""
+    return y > 0.65 and 0.35 < x < 0.65
+
+
 def drop_points(frame: np.ndarray, field: tuple[tuple[float, float], ...]) -> list[tuple[float, float]]:
     """Points just outside the line, clockwise from the left, or [] if it cannot be seen. `field` is the polygon of
     the playable ground; directions where no piece of line shows take their point from it."""
@@ -58,4 +63,4 @@ def drop_points(frame: np.ndarray, field: tuple[tuple[float, float], ...]) -> li
     found = {k: (x / w, y / h) for k, (_, x, y) in best.items()}
     for x, y in field:
         found.setdefault(sector(x * w, y * h), (x, y))
-    return [found[k] for k in sorted(found)]
+    return [found[k] for k in sorted(found) if not over_buttons(*found[k])]

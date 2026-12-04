@@ -45,3 +45,9 @@ How many exist in each group depends on the army.
 - Where heroes should go: same edge as the troops, or spread.
 - The Builder Base has its own card handling (`builder_base.py`); move it to this module only after the main
   village works.
+
+## Changed while building (agreed with the maintainer on 2026-12-04)
+
+- Order: troops, siege, heroes; then the spells are cast from the drop ring towards the centre.
+- Drops go all round the village, just outside the red zone line when it is seen.
+
