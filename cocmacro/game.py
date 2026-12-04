@@ -53,7 +53,7 @@ class _Screen:
         return winctl.press_key(self.game.win, key, 0.03)
 
     def tap(self, x: float, y: float) -> bool:
-        return winctl.click(self.game.win, x, y, hold_s=0.02)
+        return winctl.click(self.game.win, x, y, hold_s=0.015, hover=False)
 
     def zoom_out(self) -> None:
         """Wheel the camera out until the picture stops changing (it may be zooming or still moving)."""

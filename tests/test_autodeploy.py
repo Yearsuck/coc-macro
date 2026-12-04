@@ -73,10 +73,14 @@ def test_troops_then_siege_and_heroes_pressed_once_then_spells_towards_the_centr
     assert waits.count(0.5) == autodeploy.SPELL_DELAY_S * 2
 
 
-def test_spells_land_between_the_side_and_the_centre():
-    for turn in range(12):
-        x, y = autodeploy.spell_spot(turn)
-        assert autodeploy.SIDE_FROM[0] < x < autodeploy.CENTRE[0] and autodeploy.SIDE_TO[1] < y < 0.5
+def test_the_drops_go_all_round_and_the_spells_land_inside_the_ring():
+    xs, ys = [p[0] for p in autodeploy.RING], [p[1] for p in autodeploy.RING]
+    assert min(xs) < 0.2 and max(xs) > 0.8 and min(ys) < 0.15 and max(ys) > 0.65
+    assert all(a != b for a, b in zip(autodeploy.RING, autodeploy.RING[1:]))
+    assert len({autodeploy.spell_spot(i) for i in range(8)}) == 8
+    for i in range(12):
+        x, y = autodeploy.spell_spot(i)
+        assert 0.3 < x < 0.72 and 0.27 < y < 0.6
 
 
 def test_an_unreadable_bar_touches_nothing():

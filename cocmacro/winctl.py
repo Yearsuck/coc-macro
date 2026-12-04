@@ -477,14 +477,16 @@ def hover_to(win: GameWindow, x: float, y: float) -> None:
 STALE_INPUT_S = 1.0        # a longer wait for the channel: the screen the input was decided on may be gone
 
 
-def click(win: GameWindow, x: float, y: float, hold_s: float = 0.08) -> bool:
-    """Tap at (x, y). False if it was dropped: whatever was going to be tapped after it must not be."""
+def click(win: GameWindow, x: float, y: float, hold_s: float = 0.08, hover: bool = True) -> bool:
+    """Tap at (x, y). False if it was dropped: whatever was going to be tapped after it must not be.
+    `hover=False` skips the pointer jiggle: only for a run of taps that never repeats a point."""
     asked, nested = time.monotonic(), _input_lock.held()
     with _input_lock:                  # the press and the release of a tap must not be split by another window
         if not nested and time.monotonic() - asked > STALE_INPUT_S:
             return False               # another account held the channel: not posted blind, the caller looks again
         activate_instance(win)
-        hover_to(win, x, y)
+        if hover:
+            hover_to(win, x, y)
         post_mouse(win, "down", x, y)
         time.sleep(hold_s)
         post_mouse(win, "up", x, y)
