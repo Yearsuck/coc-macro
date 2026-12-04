@@ -3,6 +3,7 @@
 The troops go in all around the village, just outside the red line when it can be seen (redline.py), and a few seconds later the spells are cast from that ring towards the
 centre, where those troops are walking.
 """
+import contextlib
 import math
 from typing import Callable, Protocol
 
@@ -58,11 +59,13 @@ class _Over(Exception):
 
 def deploy(scr: Screen, log: Callable[[str], None], check: Callable[[], None], sleep: Callable[[float], None],
            in_battle: Callable[[], bool]) -> bool:
-    """False if no card could be read (nothing was touched). check() raises to stop."""
+    """False if there is no battle with a readable bar (nothing was touched). check() raises to stop."""
+    # a burst of taps keeps the input channel: taking turns with another account tap by tap costs a window switch each
+    held = getattr(scr, "held", contextlib.nullcontext)
     for _ in range(READ_TRIES):                   # one failed capture is a black frame: look again
         frame = scr.grab()
         bar = armybar.cards(frame)
-        if bar:
+        if armybar.plausible(bar) and in_battle():
             break
         check()
         sleep(0.5)
@@ -108,12 +111,14 @@ def deploy(scr: Screen, log: Callable[[str], None], check: Callable[[], None], s
                 continue
             if card.kind == "troop":
                 for _ in range(MAX_BURSTS):
-                    for _ in range(BURST):
-                        drop()
+                    with held():
+                        if not select(card.key):          # another account may have had the channel in between
+                            break
+                        for _ in range(BURST):
+                            drop()
                     sleep(SHOW_S)
                     still_on()
-                    # the key again each time: a lost one would leave the taps on another card
-                    if armybar.spent(scr.grab(), card) or not select(card.key):
+                    if armybar.spent(scr.grab(), card):
                         break
                 else:
                     log(f"La tropa {card.key} no se gasta del todo")

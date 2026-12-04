@@ -52,6 +52,9 @@ class _Screen:
     def press(self, key: str) -> bool:
         return winctl.press_key(self.game.win, key, 0.03)
 
+    def held(self):
+        return winctl.exclusive_input(self.game.stop)
+
     def tap(self, x: float, y: float) -> bool:
         return winctl.click(self.game.win, x, y, hold_s=0.015, hover=False)
 
