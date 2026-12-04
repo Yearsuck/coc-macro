@@ -104,6 +104,8 @@ def test_full_mode_waits_for_a_builder_and_rechecks_without_attacking():
     class Waiting(ModeGame):
         def upgrade(self, kind, log=None, check=None):
             self.upgrades.append(kind)
+            if not self.slots[0]["builders"]:        # like the real routine: nothing free in the menu
+                return False
             self.full = [False]
             self.levels = [{"gold": False, "elixir": False}]
             self.slots = [{"builders": 0}]
@@ -121,15 +123,15 @@ def test_full_mode_waits_for_a_builder_and_rechecks_without_attacking():
     _stop_after_first_attack(bot, stop)
     bot.run()
     assert sum(slept) >= bot_module.CHECK_FREE_S
-    assert g.upgrades == ["expensive"]
+    assert g.upgrades == ["expensive", "busy", "expensive"]
     assert g.deployed == 1
 
 
 def test_full_mode_stops_when_nothing_can_start_and_stop_when_full_is_enabled():
-    g = ModeGame(full=[True], slots=[{"builders": 0}], levels=[{"gold": True, "elixir": True}])
+    g = ModeGame(full=[True], slots=[{"builders": 0}], levels=[{"gold": True, "elixir": True}], upgrade_ok=False)
     bot, _, _ = make(g, upgrade="heroes", stop_when_full=True)
     bot.run()
-    assert g.upgrades == [] and g.deployed == 0
+    assert g.upgrades == ["heroes", "busy"] and g.deployed == 0      # looked in the menu, then stopped
 
 
 def test_both_farms_builder_base_only_after_main_village_is_full():
@@ -1164,3 +1166,45 @@ def test_night_mode_simulation_stops_without_visiting():
     bot = Bot(g, config.Config(village="builder"), lambda m: None, threading.Event(), sleep=lambda s: None, dry_run=True)
     bot.run()
     assert g.visits == 0
+
+
+@pytest.mark.parametrize("stop_when_full", [False, True])
+def test_two_full_villages_pause_instead_of_sailing_back_and_forth(stop_when_full):
+    waits = []
+
+    class Full(ModeGame):
+        visits = 0
+
+        def farm_builder_base(self, log, check):
+            Full.visits += 1
+            return "full"
+
+        def leave_builder_base(self, log, check):
+            return None
+
+    g = Full(full=[True], upgrade_ok=False)
+    bot, _, stop = make(g, village="both", upgrade="none", stop_when_full=stop_when_full)
+    bot._wait_to_check_again = lambda: (waits.append(1), len(waits) >= 2 and stop.set())
+    bot.run()
+    assert (Full.visits, len(waits)) == ((1, 0) if stop_when_full else (2, 2))
+
+
+def test_an_upgrade_is_tried_even_when_the_village_counters_read_nothing():
+    g = ModeGame(slots=[{"builders": None, "researchers": None}], levels=[{"gold": True, "elixir": False}])
+    bot, _, stop = make(g, upgrade="cheapest", stop_when_full=True)
+    assert bot.spend_free_slots() is False or g.upgrades
+    assert g.upgrades and g.upgrades[0] == "busy"
+
+
+def test_upgrades_that_never_make_room_are_paused():
+    waits = []
+    g = ModeGame(upgrade_ok=True, levels=[{"gold": True, "elixir": False}])
+    bot, _, stop = make(g, upgrade="cheapest")
+
+    def waited():
+        waits.append(len(g.upgrades))
+        stop.set()
+    bot._wait_to_check_again = waited
+    with pytest.raises(bot_module._Abort):
+        bot.spend_free_slots()
+    assert waits == [bot_module.MAX_SPEND_ROUNDS]

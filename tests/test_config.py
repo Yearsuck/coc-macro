@@ -96,7 +96,7 @@ def test_old_modes_migrate_to_village_and_upgrade(tmp_path, mode, village, upgra
 def test_config_defaults_and_new_choices_round_trip(tmp_path):
     cfg = config.Config()
     assert (cfg.village, cfg.upgrade) == ("main", "none")
-    cfg.village, cfg.upgrade = "both", "expensive"
+    cfg.village, cfg.upgrade = "both", "heroes"
     p = tmp_path / "c.json"
     config.save(cfg, p)
     assert config.load(p) == cfg

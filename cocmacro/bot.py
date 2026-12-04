@@ -534,18 +534,6 @@ class Bot:
             return False
         return gold_full >= 2 or elixir_full >= 2
 
-    def _slot_free(self) -> bool:
-        fn = getattr(self.game, "free_slots", None)
-        if not fn:
-            return False
-        try:
-            return any(value is not None and int(value) > 0 for value in fn().values())
-        except (_Abort, WindowNotFound, WindowMinimized):
-            raise
-        except Exception as e:
-            self.log(f"No pude leer los constructores: {e}")
-            return False
-
     def _spend(self, kind: str | None = None) -> bool:
         """Run an upgrade routine by kind. A routine that fails never stops the bot."""
         fn = getattr(self.game, "upgrade", None)
@@ -588,23 +576,16 @@ class Bot:
     def _free_builders(self) -> int:
         return self._builders_reading() or 0
 
-    def _wait_for_mode_builder(self) -> bool:
-        """Check storage and builder availability every few minutes while honoring F8."""
+    def _wait_to_check_again(self) -> None:
+        """Nothing can be started and there is no room for more loot: pause CHECK_FREE_S, F8 honoured."""
         self._phase("wait_builder")
-        self.log("Deposito lleno y sin mejora posible: vuelvo a comprobar en cinco minutos")
-        polls = max(1, int(CHECK_FREE_S / POLL))
-        while not self.stop.is_set():
-            for i in range(polls):
-                self._check()
-                if i % max(1, int(DIALOG_EVERY_S / POLL)) == 0:
-                    self._leave_results()
-                    self._reload_if_disconnected()
-                self.sleep(POLL)
-            if not self._any_storage_full():
-                return False
-            if self._slot_free():
-                return True
-        return False
+        self.log("Sin nada que mejorar y sin sitio: vuelvo a mirar en cinco minutos")
+        for i in range(max(1, int(CHECK_FREE_S / POLL))):
+            self._check()
+            if i and i % max(1, int(DIALOG_EVERY_S / POLL)) == 0:
+                self._leave_results()
+                self._reload_if_disconnected()
+            self.sleep(POLL)
 
     def _farm_builder_base(self) -> bool:
         """One visit to the Builder Base while the main village has nothing to do. True if time was spent there;
@@ -665,58 +646,44 @@ class Bot:
             self._click("back")
             self._nap(self.step_delay)
 
+    def _spend_when_full(self, preferred: str) -> bool:
+        """With a full storage, start the preferred upgrade, or any other one, until there is room again. The
+        routine itself reads the free slots inside the Construir menu (the pet one is only there), so the village
+        counters are not trusted here. True: the run must stop (stop_when_full and nothing to start)."""
+        rounds, announced = 0, False
+        while True:
+            self._check()
+            self._leave_results()
+            self._reload_if_disconnected()
+            if not self._any_storage_full():
+                return False
+            if not announced:
+                self.log("Depositos llenos: miro que mejorar")
+                announced = True
+            started = self._spend(preferred)
+            if not started and preferred != "busy":
+                started = self._spend("busy")
+            if not self.dry_run:
+                self._close_leftover_menu()
+            if started:
+                rounds += 1
+                if rounds < MAX_SPEND_ROUNDS:
+                    continue            # at the cap something is not changing: pause like when nothing started
+            rounds = 0
+            if self.cfg.village == "both":
+                self._both_visit_builder = True
+                return False
+            if self.cfg.stop_when_full:
+                return True
+            self._wait_to_check_again()
+
     def spend_free_slots(self) -> bool:
         """Before every attack, spend according to the upgrade choice and storage state."""
         self._both_visit_builder = False
         if self.dry_run or self.cfg.upgrade == "none":
             return False
         if self.cfg.upgrade in {"cheapest", "expensive", "heroes"}:
-            preferred = "busy" if self.cfg.upgrade == "cheapest" else self.cfg.upgrade
-            if not self._any_storage_full():
-                return False
-            rounds = 0
-            announced = False
-            while True:
-                self._leave_results()
-                self._reload_if_disconnected()
-                if not self._any_storage_full():
-                    return False
-                if not announced:
-                    self.log("Depositos llenos: espero")
-                    announced = True
-                if not self._slot_free():
-                    if self.cfg.village == "both":
-                        self._both_visit_builder = True
-                        return False
-                    if self.cfg.stop_when_full:
-                        return True
-                    if not self._wait_for_mode_builder():
-                        return False
-                    continue
-                started = self._spend(preferred)
-                if not self.dry_run:
-                    self._close_leftover_menu()
-                free = self._slot_free()
-                if not started and free > 0 and preferred != "busy":
-                    started = self._spend("busy")
-                    if not self.dry_run:
-                        self._close_leftover_menu()
-                    free = self._slot_free()
-                if started:
-                    rounds += 1
-                    if rounds < MAX_SPEND_ROUNDS:
-                        continue
-                    rounds = 0
-                elif self.cfg.village == "both":
-                    self._both_visit_builder = True
-                    return False
-                elif self.cfg.stop_when_full:
-                    return True
-                elif free > 0:
-                    if not self._wait_for_mode_builder():
-                        return False
-                elif not self._wait_for_mode_builder():
-                    return False
+            return self._spend_when_full("busy" if self.cfg.upgrade == "cheapest" else self.cfg.upgrade)
         if self.cfg.upgrade != "walls":
             return False
         builders = self._free_builders()
@@ -735,7 +702,7 @@ class Bot:
         # instead of waiting for ever on a number the bot cannot see.
         if builders < 1:
             if self.cfg.village == "both":
-                self._both_visit_builder = True
+                self._both_visit_builder = self._builders_reading() is not None     # unreadable: go on attacking
                 return False
             self._phase("wait_builder")
             self.log("Deposito lleno y sin constructor libre: espero a que quede uno")
@@ -755,7 +722,7 @@ class Bot:
         # Upgrade walls while storages are full and a builder remains free
         for _ in range(MAX_SPEND_ROUNDS):
             if not self._spend("walls"):
-                if self.cfg.village == "both" and self._any_storage_full():
+                if self.cfg.village == "both" and self._storages_full():   # room in one: keep attacking
                     self._both_visit_builder = True
                 return False
             if not self._any_storage_full():
@@ -784,8 +751,7 @@ class Bot:
             if not announced:
                 self.log("Depositos llenos: espero")
                 announced = True
-            if self.cfg.upgrade == "cheapest" or (
-                    self.cfg.upgrade != "none" and self._free_builders() >= 1):
+            if self.cfg.upgrade != "none" and self._free_builders() >= 1:
                 if not self._spend():
                     self._nap(FAIL_WAIT_S)
                 continue
@@ -928,13 +894,21 @@ class Bot:
                     self._leave_results()
                     if not self.dry_run:
                         self._close_leftover_menu()
-                    self._farm_off, self._farm_failures = False, 0
+                    self._farm_off, self._farm_failures, visits, failed = False, 0, 0, False
                     while not self.stop.is_set() and not self._farm_off:
                         spent = self._farm_builder_base()
+                        visits += 1
+                        failed = failed or bool(self._farm_failures)
                         if not spent and not self._farm_failures:
                             break
                     self._farm_off, self._farm_failures = False, 0
                     builder_phase = False
+                    # one visit or failures: nothing to do over there either. Without a pause the two villages
+                    # would be sailed between for ever.
+                    if visits <= 1 or failed:
+                        if self.cfg.stop_when_full:
+                            break
+                        self._wait_to_check_again()
                     continue
                 self._reload_if_disconnected()
                 self._leave_builder_base()           # the routines below only know the main village

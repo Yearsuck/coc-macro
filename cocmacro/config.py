@@ -58,6 +58,8 @@ def load(path: Path) -> Config:
         village, upgrade = migration[old_mode]
         values.setdefault("village", village)
         values.setdefault("upgrade", upgrade)
+    if values.get("upgrade") == "expensive":
+        values["upgrade"] = "none"          # not offered yet: never spend on something else instead
     cfg = Config(**values)
     cfg.buttons = {k: tuple(v) for k, v in cfg.buttons.items()}
     cfg.regions = {k: tuple(v) for k, v in cfg.regions.items()}
