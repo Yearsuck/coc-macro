@@ -668,8 +668,8 @@ def upgrade_busy(scr: Screen, cfg: Config, log, check, sleep, only=None, keep=No
     walls mode keeps exactly one builder free for the walls, so it asks for only=("builders",), keep={"builders": 1}.
 
     `hero_only`: only try the Heroe filter on builders; no other upgrade is a fallback.
-    `expensive`: sort the single eligible tab by Coste max and use its first payable row. If multiple tabs have free
-    slots, they cannot be compared without reading their prices, so no upgrade is started."""
+    `expensive`: sort a tab by Coste max and start its first payable row, one upgrade per call: the first tab with a
+    free slot and something payable gets the loot."""
     keep = keep or {}
     check()
     scr.click(*cfg.buttons["build"])
@@ -684,9 +684,6 @@ def upgrade_busy(scr: Screen, cfg: Config, log, check, sleep, only=None, keep=No
         todo = [t for t in BUSY_TABS if (only is None or t[0] in only) and (free[t[0]] or 0) > keep.get(t[0], 0)]
         if not todo:
             log("Nada libre en el menu Construir")
-        if expensive and len(todo) > 1:
-            log("No puedo comparar Coste maximo entre pestañas; no inicio ninguna mejora")
-            return False
         for tab in todo:
             slot, _btn, count_region = tab[0], tab[1], tab[2]
             left, reserve = free[slot] or 0, keep.get(slot, 0)

@@ -1009,11 +1009,10 @@ def test_expensive_skips_red_rows_to_the_first_payable_sorted_row(monkeypatch):
     assert (ROW[0], ROW[1] + pitch) in scr.clicks and scr.confirms == 1
 
 
-def test_expensive_refuses_to_guess_between_tabs(monkeypatch):
+def test_expensive_starts_one_upgrade_when_several_tabs_are_free(monkeypatch):
     scr = _ExpensiveScreen()
     ok, logs = _run_expensive(monkeypatch, scr, researchers=1)
-    assert ok is False and scr.confirms == 0 and ROW not in scr.clicks
-    assert any("comparar Coste maximo entre pestañas" in line for line in logs)
+    assert ok is True and sum("Mejora lanzada" in m for m in logs) == 1
 
 
 def test_cost_max_templates_use_the_strict_threshold():

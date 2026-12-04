@@ -98,7 +98,7 @@ def test_a_builder_village_disables_upgrading():
     assert "principal" in vm.village_help("builder").lower()
 
 
-@pytest.mark.parametrize("upgrade", ["cheapest", "heroes"])
+@pytest.mark.parametrize("upgrade", ["cheapest", "expensive", "heroes"])
 def test_upgrading_help_explains_fallback_and_retry(upgrade):
     help_text = vm.upgrade_help(upgrade).lower()
     assert "deposit" in help_text and "5 minutos" in help_text and "cualquier" in help_text
