@@ -1,4 +1,7 @@
 import tkinter as tk
+from pathlib import Path
+
+import cv2
 
 import pytest
 from cocmacro import winctl
@@ -22,3 +25,21 @@ def tk_root():
         pytest.skip(f"no display: {e}")
     yield root
     root.destroy()
+
+
+UI_FIXTURES = Path(__file__).parent / "fixtures" / "ui"
+
+
+@pytest.fixture(autouse=True)
+def skip_without_private_captures(monkeypatch):
+    """The captures in fixtures/ui show a real village, so they are not published: whoever has them locally runs
+    those tests, everyone else skips them."""
+    real = cv2.imread
+
+    def imread(path, *args):
+        p = Path(path)
+        if p.parent == UI_FIXTURES and not p.exists():
+            pytest.skip(f"private capture not present: {p.name}")
+        return real(path, *args)
+
+    monkeypatch.setattr(cv2, "imread", imread)

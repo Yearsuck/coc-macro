@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 import pytest
 
+from cocmacro.config import Config
 from cocmacro import config, game, templates, winctl
 from cocmacro.recorder import Recording
 
@@ -622,3 +623,15 @@ def test_a_battle_poll_takes_one_capture(monkeypatch, tmp_path):
     monkeypatch.setattr(game.frames, "grab", lambda win: grabs.append(1) or np.zeros((729, 1296, 3), np.uint8))
     g = game.RealGame(None, config.Config(), None, threading.Event(), tmp_path)
     assert g.read_battle() == (False, None, None) and len(grabs) == 1
+
+
+def test_the_automatic_deployment_reads_the_bar_instead_of_replaying(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(game.frames, "grab", lambda win: np.zeros((729, 1296, 3), dtype=np.uint8))
+    monkeypatch.setattr(game._Screen, "zoom_out", lambda self: None)
+    monkeypatch.setattr(game.autodeploy, "deploy", lambda *a: seen.append("auto") or True)
+    monkeypatch.setattr(game.player, "play", lambda *a, **k: seen.append("replay") or True)
+    for name in (game.autodeploy.NAME, "mia"):
+        g = game.RealGame(None, Config(), Recording(name, 1.78, []), threading.Event(), tmp_path)
+        assert g.play_deployment() is True
+    assert seen == ["auto", "replay"]

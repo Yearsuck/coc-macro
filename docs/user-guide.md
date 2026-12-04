@@ -29,10 +29,13 @@ Comprehensive guide to setting up, configuring, and operating **CoC Macro** for 
 
 1. Start **Google Play Games for PC** and launch Clash of Clans.
 2. Launch `CoCMacro.exe` (or run `python -m cocmacro` from your Python virtual environment).
+   - To use the optional web interface from source, run `python -m cocmacro --web`. The standard Tk window remains the default when the flag is omitted.
 3. **Terms of Service Dialog**: On the very first run, an initial warning dialog appears:
    A dialog titled `Aviso` (Notice) warns that Supercell forbids macros, that the account can be banned, and that you use the app at your own risk. It also reminds you of the hotkeys: F8 stops everything, F9 ends a deployment recording.
    - Clicking **OK** accepts the notice and creates `data/accepted.flag`.
    - Clicking **Cancel** exits the application immediately.
+
+The web interface presents the same warning and requires acceptance before any game action. Its account controls, settings, logs, and calibration steps are otherwise equivalent to the Tk interface.
 
 ### Game Window Placement
 
@@ -260,3 +263,9 @@ All account settings, calibration templates, and troop deployment recordings res
 - `data/debug/`: Diagnostic screen captures.
 
 Because these files contain screen captures and configuration details from your personal Clash of Clans account, **never commit, share, or upload the `data/` directory**.
+
+## Despliegue automatico
+
+Elige **Automatico** en Despliegue: el bot lee tu barra de tropas y las suelta con los atajos de teclado del juego,
+asi que puedes cambiar de ejercito sin grabar nada. Las tropas entran en circulo por todo el borde y, unos
+segundos despues, lanza los hechizos desde ese anillo hacia el centro.

@@ -10,6 +10,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -117,7 +118,7 @@ def new_path_for(current_exe: Path) -> Path:
 def _launch(path: Path) -> None:
     env = {**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"}   # let the new onefile exe unpack itself
     flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    subprocess.Popen([str(path)], env=env, close_fds=True, creationflags=flags)
+    subprocess.Popen([str(path), *sys.argv[1:]], env=env, close_fds=True, creationflags=flags)
 
 
 def apply_update(new_exe: Path, current_exe: Path, launch: Callable[[Path], None] = _launch) -> None:

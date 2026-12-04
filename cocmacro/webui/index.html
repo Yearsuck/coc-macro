@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CoC Macro</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Navegación de cuentas">
+      <div class="sidebar-head">
+        <div class="brand-row">
+          <h1 class="brand-title">CoC Macro</h1>
+          <span id="app-version" class="brand-version"></span>
+        </div>
+      </div>
+
+      <div class="sidebar-section-label">Cuentas</div>
+      <nav id="account-list" class="account-list" aria-label="Cuentas"></nav>
+
+      <div class="sidebar-actions">
+        <button id="btn-add-account" type="button" class="btn btn-secondary btn-block">+ Añadir cuenta</button>
+        <button id="btn-nav-stuck" type="button" class="btn btn-secondary btn-block">Atascos</button>
+      </div>
+
+      <div class="sidebar-footer">
+        <span class="hotkey-pill">F8 para todo</span>
+        <span class="hotkey-hint">F9 termina una grabación</span>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <div id="global-banner" class="global-banner" role="alert" hidden>
+        <span id="global-banner-text"></span>
+        <button id="btn-dismiss-banner" type="button" class="btn-icon" aria-label="Cerrar aviso">×</button>
+      </div>
+
+      <!-- Account view -->
+      <section id="account-view" class="view-container">
+        <div class="selector-row">
+          <label for="win-select" class="selector-label">Ventana</label>
+          <select id="win-select" class="input select flex-grow"></select>
+          <button id="btn-win-refresh" type="button" class="btn btn-secondary btn-sm">Actualizar</button>
+        </div>
+
+        <header class="account-header">
+          <h2 id="account-title" class="account-title">Cuenta 1</h2>
+          <div id="chips-row" class="chips-row"></div>
+        </header>
+
+        <div class="cards-grid">
+          <div class="col-left">
+            <!-- Setup card (mode === "setup") -->
+            <section id="setup-card" class="card card-gold" hidden>
+              <div class="card-caption">Estado</div>
+              <h3 id="setup-title" class="state-title"></h3>
+              <p class="muted-text">
+                Solo hace falta una vez por cuenta y por tamaño de ventana. Haz un ataque normal y sigue las instrucciones que aparecen sobre el juego.
+              </p>
+              <div id="setup-steps" class="setup-steps"></div>
+              <div class="setup-footer">
+                <button type="button" class="btn btn-primary" disabled>▶ Empezar</button>
+                <span class="setup-why">Completa los pasos para poder empezar.</span>
+              </div>
+            </section>
+
+            <!-- State card (mode !== "setup") -->
+            <section id="state-card" class="card">
+              <div class="state-top">
+                <div class="card-caption">Estado</div>
+                <div class="counters">
+                  <div id="recoveries-box" class="counter-item" hidden>
+                    <span class="counter-label">Recuperaciones</span>
+                    <span id="recoveries-count" class="counter-val text-gold">0</span>
+                  </div>
+                  <div class="counter-item">
+                    <span class="counter-label">Ataques en esta sesión</span>
+                    <span id="attacks-count" class="counter-val">0</span>
+                  </div>
+                </div>
+              </div>
+              <h3 id="state-title" class="state-title">Listo para atacar</h3>
+
+              <div id="phase-stepper" class="stepper" hidden></div>
+
+              <div class="go-row">
+                <button id="btn-start" type="button" class="btn btn-primary">▶ Empezar</button>
+                <button id="btn-stop" type="button" class="btn btn-danger">■ Parar (F8)</button>
+              </div>
+
+              <label class="checkbox-row">
+                <input id="chk-dry" type="checkbox">
+                <span>Solo simular (no pulsa nada)</span>
+              </label>
+
+              <p id="state-hint" class="muted-text"></p>
+            </section>
+
+            <!-- Reading card (mode !== "setup") -->
+            <section id="reading-card" class="card">
+              <div class="card-head">
+                <div class="card-caption">Lo que ve el bot</div>
+                <button id="btn-read-now" type="button" class="btn btn-ghost btn-sm">Leer ahora</button>
+              </div>
+              <div class="tiles-grid">
+                <div class="tile">
+                  <div class="tile-name">Oro</div>
+                  <div id="tile-gold-val" class="tile-val text-gold">—</div>
+                  <div id="tile-gold-hint" class="tile-hint"></div>
+                </div>
+                <div class="tile">
+                  <div class="tile-name">Elixir</div>
+                  <div id="tile-elixir-val" class="tile-val text-pink">—</div>
+                  <div id="tile-elixir-hint" class="tile-hint"></div>
+                </div>
+                <div class="tile">
+                  <div class="tile-name">Daño</div>
+                  <div id="tile-damage-val" class="tile-val">—</div>
+                  <div class="progress-track" aria-hidden="true">
+                    <div id="tile-damage-bar" class="progress-fill"></div>
+                  </div>
+                  <div id="tile-damage-hint" class="tile-hint"></div>
+                </div>
+                <div class="tile">
+                  <div class="tile-name">Reloj</div>
+                  <div id="tile-time-val" class="tile-val">—</div>
+                  <div id="tile-time-hint" class="tile-hint"></div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Preparation card (mode === "idle") -->
+            <section id="prep-card" class="card">
+              <div class="card-head">
+                <div class="card-caption">Preparación</div>
+                <span class="muted-small">Si cambias de cuenta o de tamaño de ventana, vuelve a calibrar.</span>
+              </div>
+              <div class="prep-buttons">
+                <button id="btn-calibrate" type="button" class="btn btn-secondary btn-sm">Calibrar botones y zonas</button>
+                <button id="btn-calibrate-timer" type="button" class="btn btn-secondary btn-sm">Calibrar reloj</button>
+                <button id="btn-record" type="button" class="btn btn-secondary btn-sm">Grabar despliegue nuevo</button>
+              </div>
+            </section>
+          </div>
+
+          <div class="col-right">
+            <!-- Rules card -->
+            <section id="rules-card" class="card">
+              <div id="rules-caption" class="card-caption">Reglas</div>
+
+              <div class="rules-group">
+                <div class="rules-heading">Atacar si hay más de</div>
+                <div class="two-fields">
+                  <div class="field">
+                    <label for="rule-gold" class="field-label">Oro</label>
+                    <input id="rule-gold" type="text" inputmode="numeric" class="input">
+                  </div>
+                  <div class="field">
+                    <label for="rule-elixir" class="field-label">Elixir</label>
+                    <input id="rule-elixir" type="text" inputmode="numeric" class="input">
+                  </div>
+                </div>
+              </div>
+
+              <div class="rules-group">
+                <div class="rules-heading">Rendirse cuando…</div>
+                <div class="inline-field">
+                  <label for="rule-pct">el daño supera</label>
+                  <input id="rule-pct" type="text" inputmode="numeric" class="input input-short input-right">
+                  <span>%</span>
+                </div>
+                <div class="inline-field">
+                  <label for="rule-time">o quedan menos de</label>
+                  <input id="rule-time" type="text" class="input input-short input-right" placeholder="2:20">
+                </div>
+                <div class="muted-small">0:00 desactiva la regla del reloj.</div>
+              </div>
+
+              <div class="rules-group">
+                <label for="rule-mode" class="rules-heading">Entre ataques</label>
+                <select id="rule-mode" class="input select"></select>
+                <p id="mode-help" class="muted-small"></p>
+                <label class="checkbox-row">
+                  <input id="rule-stop-full" type="checkbox">
+                  <span>Parar si los depósitos están llenos</span>
+                </label>
+                <label id="hero-option-row" class="checkbox-row">
+                  <input id="rule-heroes" type="checkbox">
+                  <span>Héroes primero</span>
+                </label>
+              </div>
+
+              <div class="rules-group">
+                <label for="rule-deployment" class="rules-heading">Despliegue</label>
+                <select id="rule-deployment" class="input select"></select>
+              </div>
+
+              <p id="rules-error" class="inline-error" role="alert" hidden></p>
+            </section>
+          </div>
+        </div>
+
+        <!-- Log card -->
+        <section class="card log-card">
+          <div class="card-head">
+            <div class="card-caption">Registro</div>
+            <button id="btn-open-logs" type="button" class="btn btn-secondary btn-sm">Abrir carpeta de logs</button>
+          </div>
+          <div id="log-box" class="log-box" role="log" aria-live="polite" tabindex="0"></div>
+        </section>
+
+        <!-- Account footer -->
+        <footer class="account-footer">
+          <div class="footer-left">
+            <span class="muted-small">F8 para todo · F9 termina una grabación</span>
+            <button id="btn-close-account" type="button" class="btn btn-danger btn-sm" hidden>Cerrar esta cuenta</button>
+          </div>
+          <div class="footer-right">
+            <label class="checkbox-row checkbox-muted">
+              <input id="chk-auto-updates" type="checkbox">
+              <span>Buscar actualizaciones al abrir</span>
+            </label>
+            <button id="btn-check-updates" type="button" class="btn btn-secondary btn-sm">Buscar actualizaciones</button>
+          </div>
+        </footer>
+      </section>
+
+      <!-- Stuck view -->
+      <section id="stuck-view" class="view-container" hidden>
+        <div class="stuck-head">
+          <div>
+            <h2 class="account-title">Atascos</h2>
+            <p class="muted-text">Resumen agrupado de los registros de atascos en esta instalación.</p>
+          </div>
+          <button id="btn-stuck-refresh" type="button" class="btn btn-secondary btn-sm">Actualizar</button>
+        </div>
+
+        <section class="card">
+          <p id="stuck-empty" class="muted-text" hidden>No hay atascos registrados.</p>
+          <div id="stuck-table-wrap" class="table-wrap" hidden>
+            <table class="stuck-table">
+              <thead>
+                <tr>
+                  <th scope="col">Motivo</th>
+                  <th scope="col">Veces</th>
+                  <th scope="col">Última vez</th>
+                </tr>
+              </thead>
+              <tbody id="stuck-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="stuck-detail-card" class="card" hidden>
+          <div class="card-caption">Puntuaciones de pantalla del último caso</div>
+          <h3 id="stuck-detail-title" class="detail-title"></h3>
+          <div id="stuck-scores" class="scores-grid"></div>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <!-- HTML Modals -->
+  <div id="modal-warning" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-warning-title" hidden>
+    <div class="modal">
+      <h3 id="modal-warning-title" class="modal-title">Aviso</h3>
+      <p id="modal-warning-text" class="modal-body pre-wrap"></p>
+      <div class="modal-actions">
+        <button id="btn-warning-cancel" type="button" class="btn btn-secondary">Cancelar</button>
+        <button id="btn-warning-accept" type="button" class="btn btn-primary">Aceptar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-record" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-record-title" hidden>
+    <div class="modal">
+      <h3 id="modal-record-title" class="modal-title">Grabar despliegue</h3>
+      <form id="form-record" class="modal-form">
+        <label for="input-record-name" class="field-label">Nombre del despliegue:</label>
+        <input id="input-record-name" type="text" class="input" autocomplete="off">
+        <p id="record-error" class="inline-error" role="alert" hidden></p>
+        <div class="modal-actions">
+          <button id="btn-record-cancel" type="button" class="btn btn-secondary">Cancelar</button>
+          <button type="submit" class="btn btn-gold">Empezar a grabar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="modal-close-account" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-close-title" hidden>
+    <div class="modal">
+      <h3 id="modal-close-title" class="modal-title">Cerrar cuenta</h3>
+      <p id="modal-close-text" class="modal-body"></p>
+      <div class="modal-actions">
+        <button id="btn-close-cancel" type="button" class="btn btn-secondary">Cancelar</button>
+        <button id="btn-close-confirm" type="button" class="btn btn-danger">Cerrar cuenta</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-update" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-update-title" hidden>
+    <div class="modal">
+      <h3 id="modal-update-title" class="modal-title">Actualización</h3>
+      <p id="modal-update-text" class="modal-body pre-wrap"></p>
+      <p id="modal-update-notes" class="muted-small pre-wrap" hidden></p>
+      <div class="modal-actions">
+        <button id="btn-update-later" type="button" class="btn btn-secondary">Más tarde</button>
+        <button id="btn-update-install" type="button" class="btn btn-primary">Instalar ahora</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

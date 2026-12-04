@@ -1,9 +1,12 @@
 """Screen detection by template matching (button crops saved during calibration)."""
+import json
 from functools import lru_cache
 from pathlib import Path
 
 import cv2
 import numpy as np
+
+from cocmacro import defaults
 
 # Buttons whose lower part is a number that changes (the search price of 'Siguiente' depends on the
 # account: 1700 vs 1600): only the top share of the saved crop, the label, is matched.
@@ -23,6 +26,7 @@ def save_template(name: str, frame: np.ndarray, center: tuple[float, float],
     y0, y1 = max(0, int(cy - th / 2)), min(h, int(cy + th / 2))
     Path(dir).mkdir(parents=True, exist_ok=True)
     cv2.imwrite(str(_path(name, dir)), frame[y0:y1, x0:x1])
+    _path(name, dir).with_suffix(".json").write_text(json.dumps(list(center)), encoding="utf-8")
     _read.cache_clear()          # a rewrite within the file system's time resolution would look unchanged
 
 
@@ -48,13 +52,47 @@ def _load(name: str, dir: Path) -> np.ndarray | None:
     return tpl
 
 
-def score(frame: np.ndarray, name: str, dir: Path) -> tuple[float, tuple[float, float]] | None:
-    """Best match of the saved button on the frame: (similarity 0-1, relative centre). None if unusable."""
+def place(name: str, dir: Path) -> tuple[float, float] | None:
+    """Where the button in the saved image is drawn, or None if unknown. It belongs to the image, not to an account:
+    accounts share the templates but calibrate their own press points."""
+    p = _path(name, dir)
+    try:
+        x, y = json.loads(p.with_suffix(".json").read_text(encoding="utf-8"))
+        return float(x), float(y)
+    except (OSError, ValueError, TypeError):
+        pass
+    try:
+        shipped = p.read_bytes() == _path(name, defaults.DIR).read_bytes()
+    except OSError:
+        return None
+    return defaults.BUTTONS.get(name) if shipped else None
+
+
+def _around(frame: np.ndarray, tpl: np.ndarray, at: tuple[float, float]) -> tuple[int, int, np.ndarray]:
+    """The part of the frame where a match centred within POS_TOL of `at` can lie: (left, top, pixels)."""
+    h, w = frame.shape[:2]
+    th, tw = tpl.shape[:2]
+    x0 = max(0, int((at[0] - POS_TOL) * w - tw / 2))
+    y0 = max(0, int((at[1] - POS_TOL) * h - th / 2))
+    x1 = min(w, int((at[0] + POS_TOL) * w + tw / 2) + 1)
+    y1 = min(h, int((at[1] + POS_TOL) * h + th / 2) + 1)
+    return x0, y0, frame[y0:y1, x0:x1]
+
+
+def score(frame: np.ndarray, name: str, dir: Path,
+          at: tuple[float, float] | None = None) -> tuple[float, tuple[float, float]] | None:
+    """Best match of the saved button on the frame: (similarity 0-1, relative centre). None if unusable.
+    With `at` (a button the game draws at a fixed place) only its surroundings are searched, which is many times
+    faster than the whole frame."""
     tpl = _load(name, dir)
     if tpl is None or tpl.shape[0] > frame.shape[0] or tpl.shape[1] > frame.shape[1]:
         return None
-    res = cv2.matchTemplate(frame, tpl, cv2.TM_CCOEFF_NORMED)
+    x0, y0, area = _around(frame, tpl, at) if at else (0, 0, frame)
+    if tpl.shape[0] > area.shape[0] or tpl.shape[1] > area.shape[1]:
+        return None
+    res = cv2.matchTemplate(area, tpl, cv2.TM_CCOEFF_NORMED)
     _, best, _, (x, y) = cv2.minMaxLoc(res)
+    x, y = x + x0, y + y0
     h, w = frame.shape[:2]
     return float(best), ((x + tpl.shape[1] / 2) / w, (y + tpl.shape[0] / 2) / h)
 
@@ -120,12 +158,13 @@ ALTERNATIVES = {"battle_menu": ((("battle_menu", BATTLE_MENU_AT),),),
 
 
 def _match_one(frame: np.ndarray, name: str, dir: Path, threshold: float | None, at=None) -> bool:
-    found = score(frame, name, dir)
+    found = score(frame, name, dir, at)
     if found is None or found[0] < (threshold if threshold is not None else threshold_for(name)):
         return False
     return at is None or (abs(found[1][0] - at[0]) <= POS_TOL and abs(found[1][1] - at[1]) <= POS_TOL)
 
 
-def match(frame: np.ndarray, name: str, dir: Path, threshold: float | None = None) -> bool:
-    sets = ALTERNATIVES.get(name, (((name, None),),))
+def match(frame: np.ndarray, name: str, dir: Path, threshold: float | None = None,
+          at: tuple[float, float] | None = None) -> bool:
+    sets = ALTERNATIVES.get(name, (((name, at),),))
     return any(all(_match_one(frame, n, dir, threshold, at) for n, at in parts) for parts in sets)

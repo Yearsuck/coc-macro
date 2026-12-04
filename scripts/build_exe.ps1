@@ -6,6 +6,8 @@ $py = if (Test-Path .venv\Scripts\python.exe) { '.venv\Scripts\python.exe' } els
   --add-data "cocmacro\glyphs.npz;cocmacro" `
   --add-data "cocmacro\counter_zero.npz;cocmacro" `
   --add-data "cocmacro\counter_one.npz;cocmacro" `
+  --add-data "cocmacro\key_glyphs.npz;cocmacro" `
   --add-data "cocmacro\defaults\templates;cocmacro\defaults\templates" `
+  --add-data "cocmacro\webui;cocmacro\webui" `
   --hidden-import pynput.keyboard._win32 --hidden-import pynput.mouse._win32 `
   cocmacro\__main__.py

@@ -18,6 +18,7 @@ The system is organized into distinct functional layers:
 flowchart TD
     subgraph UI ["GUI & User Interaction"]
         GUI["gui.py (App & AccountPanel)"]
+        CTRL["controller.py (Headless Controller)"]
         VM["viewmodel.py (Pure state formatting)"]
         THEME["theme.py (Styles & widgets)"]
         OVERLAY["overlay.py (Click-through Tk overlay)"]
@@ -59,9 +60,10 @@ flowchart TD
         ACC["accounts.py (Multi-account registry)"]
         DEF["defaults.py (Shipped 16:9 calibration)"]
         PATHS["paths.py (data/ directory resolver)"]
+        RUNLOG["runlog.py (Account logs & stuck JSONL)"]
         UPD["updater.py (GitHub releases updater)"]
         PRE["preflight.py (Launch sanity checks)"]
-        DISK[("data/ directory: config, templates, recordings")]
+        DISK[("data/ directory: config, templates, recordings, logs")]
     end
 
     MAIN --> GUI
@@ -73,7 +75,16 @@ flowchart TD
     GUI --> CAL
     GUI --> REC
     GUI --> PRE
+    GUI --> RUNLOG
     GUI --> UPD
+    CTRL --> VM
+    CTRL --> BOT
+    CTRL --> CAL
+    CTRL --> REC
+    CTRL --> PRE
+    CTRL --> RUNLOG
+    CTRL --> UPD
+    CTRL --> GAME
 
     BOT --> DEC
     GUI --> GAME
@@ -101,6 +112,7 @@ flowchart TD
     ACC --> DISK
     DEF --> DISK
     PATHS --> DISK
+    RUNLOG --> DISK
 ```
 
 ---
@@ -112,9 +124,10 @@ The codebase in `cocmacro/` is divided into cohesive module groups. Every module
 ### 2.1 Window Control and Capture
 - **`cocmacro/winctl.py`**: Direct Win32 interop using `ctypes` (`user32`, `gdi32`, `kernel32`).
   - *Window Discovery (`winctl:list_game_windows`, `winctl:find_game_window`, `winctl:pick_window`)*: Discovers Google Play Games PC emulator windows by matching process name `crosvm` and window title prefix `Clash of Clans`. Returns immutable `GameWindow` or `WindowInfo` structs containing window handles (`hwnd`) and client dimensions.
-  - *Background Capture (`winctl:capture`)*: Obtains BGR frames directly from the client area using `user32.PrintWindow(win.hwnd, mem, 2)` (`PW_RENDERFULLCONTENT`). This captures the game canvas even when obscured or placed behind other desktop windows.
+  - *Background Capture (`winctl:capture`, `winctl:CaptureFailed`)*: Obtains BGR frames directly from the client area using `user32.PrintWindow(win.hwnd, mem, 2)` (`PW_RENDERFULLCONTENT`). This captures the game canvas even when obscured or placed behind other desktop windows. Declares explicit `argtypes`/`restype` for all `user32`/`gdi32` calls used, always releases GDI handles, and raises `CaptureFailed` (not a subclass of `WindowNotFound`) if `PrintWindow` or `GetDIBits` returns 0 or if the image remains entirely zero after 3 attempts 0.2 s apart. `frames:grab` turns it into a black frame so polling goes on; the launch check reports it.
   - *Minimized Window Recovery (`winctl:restore_if_minimized`)*: A minimized window has a `0x0` client area and fails capture. It is detected via `user32.IsIconic` and restored using `user32.ShowWindow(win.hwnd, SW_SHOWNOACTIVATE)` and positioned at `HWND_BOTTOM` (`SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOMOVE`), ensuring the window becomes captureable without stealing foreground focus.
   - *Input Injection (`winctl:post_mouse`, `winctl:post_wheel`)*: Sends `WM_LBUTTONDOWN`, `WM_LBUTTONUP`, and `WM_MOUSEMOVE` directly to the window using client coordinates via `PostMessageW`. Wheel scrolling (`WM_MOUSEWHEEL`) translates relative coordinates into screen coordinates.
+  - *Key Injection (`winctl:press_key`)*: Posts `WM_KEYDOWN` / `WM_KEYUP` for the in-battle unit shortcuts, under the same lock and activation as clicks.
   - *Pointer Jiggle (`winctl:hover_to`)*: Google Play Games drops clicks if the cursor position has not changed since the preceding event. Before clicking, `hover_to` injects an offset hover event (`HOVER_STEP = 0.004`, ~4 px) followed by a hover at the target position.
   - *Multi-Instance Arbitration (`winctl:activate_instance`, `winctl:_input_lock`, `winctl:exclusive_input`)*: Multiple Clash of Clans windows in Google Play Games share a single underlying `crosvm` host input channel. The host forwards posted input solely to whichever instance is currently marked active. Held input routines avoid re-activating the same target within one lock session unless the user foreground changed; `activate_instance` delivers `WM_ACTIVATE` (`WA_ACTIVE`) to the target and `WA_INACTIVE` to other game windows (`CROSVM_1` class) via `SendMessageTimeoutW`, and `wake_instance` recovers windows left inactive.
 - **`cocmacro/frames.py`**: Frame normalization.
@@ -125,6 +138,7 @@ The codebase in `cocmacro/` is divided into cohesive module groups. Every module
 ### 2.2 Vision, OCR, Glyphs, and Templates
 - **`cocmacro/templates.py`**: Template matching engine.
   - *Normalized Cross-Correlation (`templates:score`, `templates:match`)*: Evaluates template matches using `cv2.matchTemplate(..., cv2.TM_CCOEFF_NORMED)`. Default threshold is 0.75 (`THRESHOLD`).
+  - *Fixed-Place Search (`templates:score` with `at`, `game:FIXED_PLACE`)*: Battle, Siguiente, Rendirse, Terminar batalla, Volver (and the position-checked alternatives) are searched only within `POS_TOL` of the place saved with the template (`templates:place`: a `.json` beside the image written by calibration, or the shipped position); without a known place the whole frame is searched.
   - *Strict Matching (`templates:threshold_for`)*: Filter options and skip targets (such as `filter_permanent_on`, `filter_hero_on`, `skip_arrojatroncos`) require a stricter threshold of 0.88 (`STRICT`), preventing false matches between active and inactive button states that otherwise share ~78% visual similarity.
   - *Partial Matching (`templates:LABEL_ONLY`)*: For buttons where the bottom portion contains variable costs (such as `next`, whose search fee changes with Town Hall level), only the top 55% of the template (the label text) is matched.
   - *Alternative Templates (`templates:ALTERNATIVES`)*: For dialogs whose text shrinks depending on name length (such as `upgrade_window`), matching accepts either the window title crop or a combination of the top-right close 'X' and green confirmation button at expected relative positions.
@@ -153,7 +167,7 @@ The codebase in `cocmacro/` is divided into cohesive module groups. Every module
   - *Decoupled Protocol (`bot:Game`)*: Defines the interface required by the bot (`screen_is`, `click_button`, `read_resources`, `read_damage`, `read_time_left`, `play_deployment`, `reload_if_disconnected`, etc.), enabling unit testing with `FakeGame` without OS dependencies.
   - *Safe Reading & Retries (`bot:_stable_read`)*: Requires two consecutive matching reads separated by `READ_GAP = 0.4s` to avoid reading during number roll animations. A village that cannot be read is given up after `MAX_READ_TRIES = 4` tries (about 3 s) and skipped; after `unreadable_limit = 5` consecutive unreadable villages the cycle raises `_Stuck` (debug frames are dumped) and the main loop recovers and searches again.
   - *Dialog Recovery (`bot:_reload_if_disconnected`, `game:reload_dialog`, `vision:native_dialog`)*: Detects the "disconnected due to inactivity" dialog by its text, and any other Android dialog of the same family by shape (flat dark box, pale-blue text button), presses its button and waits up to 300 seconds for the village to reload. Checked between attacks and every 5 s while waiting.
-  - *Stuck Recovery (`bot:_Stuck`, `bot:_recover`, `bot:run`)*: Timeouts raise `_Stuck` instead of ending the run. `run` saves a capture, calls `_recover` (dialog, notice, open menu, results, confirmation, scout / battle -> back to the village) and continues, pausing 30 s x recoveries in a row (max 300 s). Only `_Abort` (F8) and a lost window end the run.
+  - *Stuck Recovery (`bot:_Stuck`, `bot:_recover`, `bot:run`)*: Timeouts raise `_Stuck` instead of ending the run. `run` and `_night_loop` notify `on_stuck(reason, screens)` (with `why_not` scores for `home`, `scout`, `battle`, `results`, swallowing errors) before saving a capture, calling `_recover` (dialog, notice, open menu, results, confirmation, scout / battle -> back to the village) and continuing, pausing 30 s x recoveries in a row (max 300 s). Only `_Abort` (F8) and a lost window end the run.
   - *Search Robustness (`bot:_next_village`, `game:click_button`)*: A press of `Siguiente` is verified (the button must disappear) and repeated at a nudged point otherwise; a battle that starts by itself when the scout countdown ends is ended and the search reopened.
   - *Storage & Builder Spending Modes (`bot:spend_free_slots`, `bot:wait_if_full`)*: In "busy" mode, consumes free builders, researchers, and pets on the cheapest upgrades before attacking. In "walls" mode, consumes surplus builders while keeping exactly 1 builder free, and runs the wall routine only when the gold or the elixir storage is full (`bot:_any_storage_full`, `game:storage_levels`), waiting for a builder if none is free. In the other modes, when storages are full, pauses attacks until space is created or upgrades are started.
 - **`cocmacro/game.py`**: Concrete implementation of `bot.Game`.
@@ -182,6 +196,10 @@ The codebase in `cocmacro/` is divided into cohesive module groups. Every module
     - `F8`: Emergency stop (stops all running bots and background workers).
     - `F9`: Concludes deployment recording.
 
+- **`cocmacro/armybar.py`**: reads the troop bar (cards, shortcut keys from `key_glyphs.npz`, spent and on-field states). Pure.
+- **`cocmacro/redline.py`**: finds the orange line round the red zone (isometric segments) and returns drop points just outside it. Pure.
+- **`cocmacro/autodeploy.py`**: the "Automatico" deployment: presses each card's key and taps all round the village until it is used; heroes and siege once, then the spells towards the centre.
+
 ### 2.5 Configuration, Defaults, Paths, and Accounts
 - **`cocmacro/config.py`**: Application settings.
   - *`config:Config` Dataclass*: Stores loot minimums (`gold_min`, `elixir_min`), surrender thresholds (`surrender_pct`, `surrender_time_s`), operating mode (`mode`: `"none"`, `"walls"`, `"busy"`), flags (`prioritize_heroes`, `stop_when_full`), selected deployment name, window title, account name, button coordinate map, and region bounding boxes.
@@ -195,8 +213,16 @@ The codebase in `cocmacro/` is divided into cohesive module groups. Every module
 - **`cocmacro/accounts.py`**: Multi-account management.
   - *Registry (`accounts:load_registry`, `accounts:save_registry`)*: Manages `data/accounts.json`, storing an ordered list of config filenames up to `MAX_ACCOUNTS = 4`. Primary account is always `config.json` (index 1), secondary accounts are `config_2.json`, `config_3.json`, etc.
   - *Account Lifecycle (`accounts:add_account`, `accounts:remove_account`)*: Creates new account configurations copying base calibration (buttons, regions, aspect ratio, deployment name) from `config.json` while keeping thresholds and mode at defaults. Removing an account unregisters it while preserving the JSON configuration on disk.
+- **`cocmacro/runlog.py`**: Persistent run logs and stuck-event records (no Tk).
+  - *Account Logs (`runlog:write_log`)*: Thread-safe appending of timestamped lines to `data/logs/account_<index>.log` with size rotation (~1 MB, keeping up to 3 `.1`–`.3` backups). Swallows `OSError` so disk issues never stop the bot.
+  - *Stuck Event Log & Analysis (`runlog:write_stuck`, `runlog:count_stuck`, `runlog:normalize_reason`)*: Appends JSON lines (`time`, `reason`, `screens`) to `data/logs/stuck_<index>.jsonl` and provides a pure counter grouping stuck records by digit-normalized reason.
 
-### 2.6 GUI, Overlay, ViewModel, and Theme
+### 2.6 GUI, Controller, Overlay, ViewModel, and Theme
+- **`cocmacro/webapp.py`** and **`cocmacro/webui/`**: Optional pywebview interface selected with `python -m cocmacro --web`. `webapp.Api` exposes controller actions to the local Spanish HTML/CSS/JavaScript UI, queues controller events for polling, and routes calibration overlay events to a dedicated Tk thread. The UI keeps controller logic independent of Tk and uses DOM text nodes for untrusted titles and log messages.
+- **`cocmacro/overlay_thread.py`**: Owns a hidden Tk root and calibration overlays on a dedicated thread, dispatching queued overlay operations so the pywebview UI thread never calls Tk.
+- **`cocmacro/controller.py`**: Headless multi-account application controller (free of Tkinter/pywebview).
+  - *State & Events (`controller:Controller`, `controller:Deps`)*: Loads the account registry (up to `accounts.MAX_ACCOUNTS`), exposes a JSON-serialisable `state()` snapshot (chips, setup steps, phase steps, rules, modes, recordings, window list with `in_use`, counters, `can_start`/`can_calibrate`), and emits JSON-serialisable events (`state`, `log`, `reading`, `overlay`, `update`, `quit`) via a callback without holding internal locks.
+  - *Actions & Concurrency*: Reserves accounts before preflight and window operations, so Stop cannot be lost and accounts cannot be removed mid-start. Rules are applied by key under the controller lock and configuration writes are serialized per account; startup validates and persists its submitted rule snapshot before preflight. Provides per-account actions (`select_window`, `set_rules`, `start`, `stop`, `read_now`, `calibrate`, `calibrate_timer`, `start_record`, `end_record`, `close_account`), global actions (`add_account`, `stop_all`, `end_record_all`, `check_update`, `install_update`, `stuck_summary`, `dispose`), thread-safe window claiming and calibration/recording exclusivity, and injectable `Deps` for testing without Win32 or network access.
 - **`cocmacro/gui.py`**: Desktop user interface.
   - *Architecture (`gui:App`, `gui:AccountPanel`)*: Built with Tkinter. `App` manages the root window, notebook tabs, global hotkeys, and update checks. Each tab embeds an `AccountPanel` representing an independent account.
   - *AccountPanel*: Contains a window selector combobox, setup cards, live reading status, rule inputs, mode selector, deployment selector, execution buttons (Empezar, Parar, Calibrar, Grabar despliegue), and a scrolled text log. The layout follows the real width of the panel (`_relayout`: two columns from `WIDE_FROM`, one below; tiles, rules and buttons re-grid; every wrapping label takes its container's width) and the window is freely resizable. Cards and log sit in a vertical `PanedWindow`: the divider follows one rule (cards whole if the log keeps its size, else the log keeps it and the cards scroll) until the user drags it.
@@ -210,8 +236,8 @@ The codebase in `cocmacro/` is divided into cohesive module groups. Every module
 - **`cocmacro/theme.py`**: Visual design and styling.
   - *Palette & Components (`theme:card`, `theme:label`, `theme:button`, `theme:entry`, `theme:apply_ttk_style`)*: Dark theme color palette (dark background `#14181f`, card background `#1d232d`, gold accent `#f2c14e`, green `#238636`, danger `#c93c37`). Configures TTK styles for dark Comboboxes and Scrollbars.
 - **`cocmacro/__main__.py`**: Application entry point.
-  - Calls `cocmacro.gui.main()`, which verifies the Supercell warning acceptance flag (`data/accepted.flag`) before starting the Tk event loop.
-- **`cocmacro/__init__.py`**: Package initialization exposing `__version__ = "0.15.1"`.
+  - Calls `cocmacro.gui.main()` by default, or opens `cocmacro.webapp` with `--web`. Both interfaces verify the Supercell warning acceptance flag (`data/accepted.flag`) before allowing game actions.
+- **`cocmacro/__init__.py`**: Package initialization exposing `__version__ = "0.16.0"`.
 
 ### 2.7 Updater and Preflight
 - **`cocmacro/preflight.py`**: Launch readiness verification.
@@ -219,7 +245,7 @@ The codebase in `cocmacro/` is divided into cohesive module groups. Every module
 - **`cocmacro/updater.py`**: Self-update mechanism.
   - *GitHub Releases (`updater:check`, `updater:find_update`)*: Queries the GitHub releases API for latest release metadata. Compares versions semantically (`parse_version`, `is_newer`).
   - *Integrity Verification (`updater:download`)*: Downloads new executable assets and verifies SHA-256 hashes matching the release notes or asset digest before allowing installation.
-  - *In-Place Replacement (`updater:apply_update`)*: On Windows, running executables cannot be overwritten directly. The updater renames `CoCMacro.exe` to `CoCMacro.old.exe`, moves `CoCMacro.new.exe` to `CoCMacro.exe`, and spawns the new process with `PYINSTALLER_RESET_ENVIRONMENT=1`. Old binaries are cleaned up on subsequent launches (`cleanup_old`).
+  - *In-Place Replacement (`updater:apply_update`)*: On Windows, running executables cannot be overwritten directly. The updater renames `CoCMacro.exe` to `CoCMacro.old.exe`, moves `CoCMacro.new.exe` to `CoCMacro.exe`, and spawns the new process with `PYINSTALLER_RESET_ENVIRONMENT=1`, preserving launch arguments such as `--web`. Old binaries are cleaned up on subsequent launches (`cleanup_old`).
 
 ---
 
@@ -287,6 +313,7 @@ The attack loop executes continuously in a background thread for each active acc
 
 ### 4.1 Threading Architecture
 - **Tkinter Main Thread**: Owns the graphical window, event dispatch loop, user inputs, and periodic polling (`root.after(50, panel._poll)`). The Tkinter event loop must never be blocked by I/O, sleeps, or network calls.
+- **Web UI**: The pywebview UI polls controller events about every 200 ms and refreshes state periodically. Its JavaScript API methods call the headless controller; `overlay_thread.py` owns a separate Tk event loop for calibration feedback.
 - **Account Worker Threads**: Each active account runs its automation within a separate daemon thread (`threading.Thread(target=job, daemon=True)`). Each thread maintains its own `bot.Bot` instance and `threading.Event` stop flag.
 - **Global Hotkey Thread**: `pynput.keyboard.GlobalHotKeys` runs on its own OS hook thread. It never performs Tk operations or bot logic directly; instead, it dispatches events into the thread-safe `panel.q` message queues.
 
@@ -328,6 +355,9 @@ data/
 │   └── *.png                      # Button and screen-state templates (see cocmacro/defaults/templates/ for the shipped set)
 ├── recordings/                    # Deployment recording files
 │   └── default.json               # Recorded mouse events (clicks, drags, wheel, timestamps)
+├── logs/                          # Per-account run logs and stuck event records
+│   ├── account_1.log              # Timestamped log lines (rotated ~1 MB, up to .1..3 backups)
+│   └── stuck_1.jsonl              # Stuck events (JSON lines: time, reason, screens)
 └── debug/                         # Diagnostic failure captures (rolling buffer of 60 images)
     ├── 1/                         # Debug captures for Account 1
     │   ├── HHMMSS_*_loot_frame.png

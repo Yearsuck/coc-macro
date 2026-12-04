@@ -109,6 +109,16 @@ def test_apply_swaps_files_and_launches(tmp_path):
     assert not new.exists() and launched == [cur]
 
 
+def test_relaunch_preserves_command_line_arguments(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(updater.sys, "argv", ["CoCMacro.exe", "--web"])
+    monkeypatch.setattr(updater.subprocess, "Popen", lambda args, **kwargs: calls.append((args, kwargs)))
+
+    updater._launch(tmp_path / "CoCMacro.exe")
+
+    assert calls[0][0] == [str(tmp_path / "CoCMacro.exe"), "--web"]
+
+
 def test_apply_rolls_back_if_swap_fails(tmp_path):
     cur, new = tmp_path / "CoCMacro.exe", tmp_path / "CoCMacro.new.exe"
     cur.write_bytes(b"old")                      # the new file is missing: second step fails

@@ -10,3 +10,6 @@ data/
 dist/
 build/
 *.spec
+
+# captures of a real village: never published
+tests/fixtures/ui/

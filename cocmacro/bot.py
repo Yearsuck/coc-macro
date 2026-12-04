@@ -80,12 +80,14 @@ class Bot:
                  step_delay: float = 1.0, read_tries: int = MAX_READ_TRIES,
                  unreadable_limit: int = UNREADABLE_LIMIT,
                  on_phase: Callable[[str], None] | None = None,
-                 on_reading: Callable[[dict], None] | None = None):
+                 on_reading: Callable[[dict], None] | None = None,
+                 on_stuck: Callable[[str, dict], None] | None = None):
         self.game, self.cfg, self.log, self.stop = game, cfg, log, stop
         self.sleep, self.timeout_s, self.dry_run = sleep, timeout_s, dry_run
         self.battle_timeout_s, self.step_delay = battle_timeout_s, step_delay
         self.read_tries, self.unreadable_limit = read_tries, unreadable_limit
-        self.on_phase, self.on_reading, self._reading_state = on_phase, on_reading, {}
+        self.on_phase, self.on_reading, self.on_stuck = on_phase, on_reading, on_stuck
+        self._reading_state = {}
         self.attacks_done = 0
         self.recoveries_done = 0     # recoveries started in this run (never reset: the window shows the total)
         self._last_stuck = None
@@ -107,6 +109,22 @@ class Bot:
                 self.on_reading(dict(self._reading_state))
             except Exception:
                 pass
+
+    def _stuck(self, reason: str) -> None:
+        if not self.on_stuck:
+            return
+        screens: dict[str, str] = {}
+        fn = getattr(self.game, "why_not", None)
+        if fn:
+            for screen in ("home", "scout", "battle", "results"):
+                try:
+                    screens[screen] = fn(screen)
+                except Exception:
+                    pass
+        try:
+            self.on_stuck(reason, screens)
+        except Exception:
+            pass
 
     def _check(self) -> None:
         if self.stop.is_set():
@@ -799,6 +817,7 @@ class Bot:
             recoveries += 1
             self.recoveries_done += 1
             try:
+                self._stuck(str(stuck))
                 self._recover(str(stuck))
                 self._nap(min(RECOVER_PAUSE_S * recoveries, RECOVER_PAUSE_MAX_S))
             except (_Abort, WindowNotFound, WindowMinimized) as e:
@@ -847,6 +866,7 @@ class Bot:
             recoveries += 1
             self.recoveries_done += 1
             try:
+                self._stuck(str(stuck))
                 self._recover(str(stuck))
                 self._nap(min(RECOVER_PAUSE_S * recoveries, RECOVER_PAUSE_MAX_S))
             except (_Abort, WindowNotFound, WindowMinimized) as e:
