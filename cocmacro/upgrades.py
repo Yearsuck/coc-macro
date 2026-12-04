@@ -590,7 +590,7 @@ def _first_row_upgrade(scr: Screen, cfg: Config, tab, log, check, sleep, filters
             if not all(_select_filter(scr, off, on, check, sleep) for off, on in filters):
                 if state is not None and any(off == "filter_cost_max" for off, _on in filters):
                     state["cost_max_unavailable"] = True
-                    log("No puedo seleccionar Coste maximo; no inicio ninguna mejora")
+                    log("No puedo seleccionar Coste maximo en el menu Construir")
                 else:
                     log(f"Filtros no activados ({slot})")
                 return False
@@ -684,6 +684,8 @@ def upgrade_busy(scr: Screen, cfg: Config, log, check, sleep, only=None, keep=No
         todo = [t for t in BUSY_TABS if (only is None or t[0] in only) and (free[t[0]] or 0) > keep.get(t[0], 0)]
         if not todo:
             log("Nada libre en el menu Construir")
+        if expensive:                # never on the pets tab: it has no sort, and a filter set there would stay
+            todo = [t for t in todo if t[0] != "pets"]
         for tab in todo:
             slot, _btn, count_region = tab[0], tab[1], tab[2]
             left, reserve = free[slot] or 0, keep.get(slot, 0)

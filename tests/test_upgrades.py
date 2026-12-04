@@ -1522,3 +1522,12 @@ def test_a_bar_that_is_not_recognised_gets_no_click(monkeypatch):
     assert upgrade_walls(scr, _cfg(), logs.append, lambda: None, _nop_sleep) is False
     assert not {"wall_add1", "wall_remove", "wall_up_gold", "wall_up_elixir"} & set(scr.click_names)
     assert any("No reconozco los botones" in m for m in logs)
+
+
+def test_expensive_leaves_the_pets_tab_alone(monkeypatch):
+    scr = _ExpensiveScreen()
+    cfg = _busy_cfg()
+    monkeypatch.setattr(vision, "free_count", lambda _f, r: 1 if r == cfg.regions["tab_count_pets"] else 0)
+    monkeypatch.setattr(vision, "cost_is_red", lambda _f, _r: False)
+    assert upgrade_busy(scr, cfg, lambda _s: None, lambda: None, _nop_sleep, expensive=True) is False
+    assert scr.confirms == 0 and not scr.max_on
