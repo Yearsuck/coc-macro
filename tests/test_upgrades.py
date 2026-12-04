@@ -840,66 +840,60 @@ class _HeroScreen(FakeScreen):
         return super().find(template)
 
 
-def _run(monkeypatch, scr, builders=1, heroes=False, red=False):
+def _run(monkeypatch, scr, builders=1, hero_only=False, red=False):
     cfg = _busy_cfg()
     monkeypatch.setattr(vision, "free_count", lambda _f, r: max(builders - scr.confirms, 0)
                         if r == cfg.regions["tab_count_builders"] else 0)
     monkeypatch.setattr(vision, "cost_is_red", lambda _f, _r: red)
     logs: list[str] = []
-    ok = upgrade_busy(scr, cfg, logs.append, lambda: None, _nop_sleep, heroes=heroes)
+    ok = upgrade_busy(scr, cfg, logs.append, lambda: None, _nop_sleep, hero_only=hero_only)
     return ok, logs
 
 
-def test_busy_with_heroes_selects_the_hero_filter_first(monkeypatch):
+def test_heroes_only_selects_the_hero_filter(monkeypatch):
     scr = _HeroScreen()
-    ok, logs = _run(monkeypatch, scr, heroes=True)
+    ok, logs = _run(monkeypatch, scr, hero_only=True)
     assert ok is True and scr.confirms == 1
     assert scr.hero_presses == 1 and scr.hero_on is True
     assert scr.click_names.count("tab_builders") == 1            # no second, plain attempt
     assert any("heroe" in line for line in logs)
 
 
-def test_busy_with_heroes_falls_back_when_the_hero_filter_cannot_be_selected(monkeypatch):
+def test_heroes_only_stops_when_the_hero_filter_cannot_be_selected(monkeypatch):
     scr = _HeroScreen(hero_exists=False)
-    ok, logs = _run(monkeypatch, scr, heroes=True)
-    assert ok is True and scr.confirms == 1
-    assert scr.click_names.count("tab_builders") == 2             # hero try, then the usual one
+    ok, logs = _run(monkeypatch, scr, hero_only=True)
+    assert ok is False and scr.confirms == 0
+    assert scr.click_names.count("tab_builders") == 1
     assert any("Filtros no activados" in line for line in logs)
     assert not any("heroe" in line for line in logs)
 
 
-def test_busy_with_heroes_falls_back_when_the_hero_list_is_empty_and_switches_the_filter_off(monkeypatch):
-    rows = iter([None, None])                                     # empty hero list (both looks), then a plain list
-    monkeypatch.setattr(vision, "first_upgrade_row", lambda _f: next(rows, ROW))
+def test_heroes_only_stops_when_the_hero_list_is_empty(monkeypatch):
+    monkeypatch.setattr(vision, "first_upgrade_row", lambda _f: None)
     scr = _HeroScreen()
-    ok, logs = _run(monkeypatch, scr, heroes=True)
-    assert ok is True and scr.confirms == 1
-    assert scr.hero_on is False and scr.hero_presses == 2         # on for the hero try, off for the plain one
+    ok, logs = _run(monkeypatch, scr, hero_only=True)
+    assert ok is False and scr.confirms == 0
+    assert scr.hero_on is True and scr.hero_presses == 1
     assert any("No encuentro la lista" in line for line in logs)
 
 
-def test_busy_with_heroes_falls_back_when_the_hero_price_is_red(monkeypatch):
-    cfg = _busy_cfg()
+def test_heroes_only_does_not_confirm_a_red_hero_price(monkeypatch):
     scr = _HeroScreen()
-    monkeypatch.setattr(vision, "free_count", lambda _f, r: max(1 - scr.confirms, 0)
-                        if r == cfg.regions["tab_count_builders"] else 0)
-    reds = iter([True, False])                                    # the hero cannot be paid; the plain one can
-    monkeypatch.setattr(vision, "cost_is_red", lambda _f, _r: next(reds, False))
-    assert upgrade_busy(scr, cfg, lambda s: None, lambda: None, _nop_sleep, heroes=True) is True
-    assert scr.click_names.count("tab_builders") == 2 and scr.confirms == 1
+    ok, _ = _run(monkeypatch, scr, hero_only=True, red=True)
+    assert ok is False and scr.confirms == 0
 
 
-def test_a_failed_hero_try_is_not_repeated_for_every_upgrade_of_the_tab(monkeypatch):
+def test_heroes_only_does_not_fall_back_to_regular_upgrades(monkeypatch):
     scr = _HeroScreen(hero_exists=False)
-    ok, logs = _run(monkeypatch, scr, builders=3, heroes=True)
-    assert scr.confirms == 3
-    assert sum("Filtros no activados" in line for line in logs) == 1      # tried once, then plain only
+    ok, logs = _run(monkeypatch, scr, builders=3, hero_only=True)
+    assert ok is False and scr.confirms == 0
+    assert sum("Filtros no activados" in line for line in logs) == 1
 
 
 def test_no_free_builder_notice_after_the_hero_try_does_not_start_a_plain_attempt(monkeypatch):
     scr = _HeroScreen()
     scr._has["no_builder_dialog"] = True
-    ok, logs = _run(monkeypatch, scr, heroes=True)
+    ok, logs = _run(monkeypatch, scr, hero_only=True)
     assert ok is False
     assert scr.click_names.count("tab_builders") == 1 and scr.click_names.count("upgrade_confirm") == 1
 
@@ -921,6 +915,110 @@ def test_a_hero_filter_that_will_not_switch_off_stops_the_plain_attempt(monkeypa
     ok, logs = _run(monkeypatch, scr)
     assert ok is False and scr.confirms == 0
     assert any("No pude apagar" in line for line in logs)
+
+
+def test_heroes_with_no_affordable_hero_returns_false_without_confirming(monkeypatch):
+    scr = _HeroScreen()
+    ok, _ = _run(monkeypatch, scr, hero_only=True, red=True)
+    assert ok is False and scr.confirms == 0
+    assert scr.hero_presses == 1 and scr.click_names.count("upgrade_confirm") == 0
+
+
+class _ExpensiveScreen(FakeScreen):
+    MAX_BTN = (0.73, 0.41)
+
+    def __init__(self, max_exists=True):
+        super().__init__(has_templates={
+            "menu_close_x": True, "filter_permanent_on": True, "filter_cost_min": True,
+            "filter_hero": True, "upgrade_window": True,
+        })
+        self.max_exists = max_exists
+        self.max_on = False
+        self.confirms = 0
+
+    def has(self, template):
+        if template == "filter_cost_max_on":
+            return self.max_on
+        if template == "filter_cost_max":
+            return self.max_exists and not self.max_on
+        if template == "filter_cost_min":
+            return True
+        if template == "filter_cost_min_on":
+            return False
+        return super().has(template)
+
+    def find(self, template):
+        if template == "filter_cost_max":
+            return self.MAX_BTN if self.max_exists and not self.max_on else None
+        return super().find(template)
+
+    def click(self, x, y):
+        super().click(x, y)
+        if (x, y) == self.MAX_BTN:
+            self.max_on = True
+        if self.click_names[-1] == "upgrade_confirm":
+            self.confirms += 1
+
+
+def _run_expensive(monkeypatch, scr, red=False, researchers=0):
+    cfg = _busy_cfg()
+    monkeypatch.setattr(
+        vision, "free_count",
+        lambda _f, r: 1 if r in (cfg.regions["tab_count_builders"],
+                                 cfg.regions["tab_count_researchers"] if researchers else None) else 0,
+    )
+    monkeypatch.setattr(vision, "cost_is_red", lambda _f, _r: red)
+    logs = []
+    ok = upgrade_busy(scr, cfg, logs.append, lambda: None, _nop_sleep, expensive=True)
+    return ok, logs
+
+
+def test_expensive_without_cost_max_template_returns_false_without_clicking_a_row(monkeypatch):
+    scr = _ExpensiveScreen(max_exists=False)
+    ok, logs = _run_expensive(monkeypatch, scr)
+    assert ok is False and scr.confirms == 0
+    assert ROW not in scr.clicks
+    assert sum("Coste maximo" in line for line in logs) == 1
+
+
+def test_expensive_selects_cost_max_and_confirms_a_non_red_row(monkeypatch):
+    scr = _ExpensiveScreen()
+    ok, _ = _run_expensive(monkeypatch, scr)
+    assert ok is True and scr.max_on
+    assert ROW in scr.clicks and scr.confirms == 1
+
+
+def test_expensive_does_not_confirm_a_red_row(monkeypatch):
+    scr = _ExpensiveScreen()
+    ok, _ = _run_expensive(monkeypatch, scr, red=True)
+    assert ok is False and scr.confirms == 0
+    assert ROW not in scr.clicks
+
+
+def test_expensive_skips_red_rows_to_the_first_payable_sorted_row(monkeypatch):
+    scr = _ExpensiveScreen()
+    cfg = _busy_cfg()
+    pitch = upgrades.ROW_PITCH
+
+    def red(_frame, region):
+        return region[0] == 0.86 and region[1] < ROW[1] + pitch + 0.005
+
+    monkeypatch.setattr(vision, "free_count", lambda _f, r: 1 if r == cfg.regions["tab_count_builders"] else 0)
+    monkeypatch.setattr(vision, "cost_is_red", red)
+    assert upgrade_busy(scr, cfg, lambda _s: None, lambda: None, _nop_sleep, expensive=True) is True
+    assert (ROW[0], ROW[1] + pitch) in scr.clicks and scr.confirms == 1
+
+
+def test_expensive_refuses_to_guess_between_tabs(monkeypatch):
+    scr = _ExpensiveScreen()
+    ok, logs = _run_expensive(monkeypatch, scr, researchers=1)
+    assert ok is False and scr.confirms == 0 and ROW not in scr.clicks
+    assert any("comparar Coste maximo entre pestañas" in line for line in logs)
+
+
+def test_cost_max_templates_use_the_strict_threshold():
+    assert templates.threshold_for("filter_cost_max") == templates.STRICT
+    assert templates.threshold_for("filter_cost_max_on") == templates.STRICT
 
 
 def test_clear_filter_reports_what_it_saw():

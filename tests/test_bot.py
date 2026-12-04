@@ -1190,7 +1190,7 @@ def test_on_stuck_called_in_night_loop():
     g.why_not = lambda s: f"why {s}"
     seen = []
     bot, _, _ = make(g, on_stuck=lambda r, sc: seen.append((r, sc)))
-    bot.cfg.mode = "night"
+    bot.cfg.village = "builder"
     bot.run()
     assert len(seen) == 1
     assert "aldea pequena" in seen[0][0]

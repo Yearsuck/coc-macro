@@ -76,21 +76,36 @@ def test_suggested_zone_is_the_default_one():
     assert calibrate.suggested_region("battle") is None
 
 
-def test_mode_defaults_and_old_config_loads(tmp_path):
+@pytest.mark.parametrize(("mode", "village", "upgrade", "prioritize_heroes"), [
+    ("none", "main", "none", False),
+    ("walls", "main", "walls", False),
+    ("night", "builder", "none", False),
+    ("busy", "main", "cheapest", False),
+    ("busy", "main", "heroes", True),
+])
+def test_old_modes_migrate_to_village_and_upgrade(tmp_path, mode, village, upgrade, prioritize_heroes):
     p = tmp_path / "old.json"
-    p.write_text('{"gold_min": 600000}', encoding="utf-8")
+    p.write_text('{"mode": "%s", "prioritize_heroes": %s, "stop_when_full": true}' %
+                 (mode, str(prioritize_heroes).lower()), encoding="utf-8")
     cfg = config.load(p)
-    assert cfg.mode == "none" and cfg.stop_when_full is False
-    config.save(config.Config(mode="walls", stop_when_full=True), p)
-    again = config.load(p)
-    assert again.mode == "walls" and again.stop_when_full is True
+    assert (cfg.village, cfg.upgrade) == (village, upgrade)
+    assert cfg.prioritize_heroes is prioritize_heroes
+    assert cfg.stop_when_full is True
+
+
+def test_config_defaults_and_new_choices_round_trip(tmp_path):
+    cfg = config.Config()
+    assert (cfg.village, cfg.upgrade) == ("main", "none")
+    cfg.village, cfg.upgrade = "both", "expensive"
+    p = tmp_path / "c.json"
+    config.save(cfg, p)
+    assert config.load(p) == cfg
 
 
 def test_prioritize_heroes_defaults_off_and_round_trips(tmp_path):
     from cocmacro import config
     assert config.Config().prioritize_heroes is False
-    cfg = config.Config()
-    cfg.prioritize_heroes = True
+    cfg = config.Config(prioritize_heroes=True)
     config.save(cfg, tmp_path / "c.json")
     assert config.load(tmp_path / "c.json").prioritize_heroes is True
 

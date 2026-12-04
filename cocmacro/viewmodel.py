@@ -74,33 +74,54 @@ def setup_steps(missing: list[str], deployment_ok: bool) -> list[dict]:
     ]
 
 
-MODES = [("none", "Solo atacar"), ("walls", "Mejorar muros"), ("night", "Solo aldea nocturna"), ("busy", "Mejorar lo mas barato")]
+VILLAGES = [("main", "Principal"), ("builder", "Nocturna"), ("both", "Las dos")]
+UPGRADES = [
+    ("none", "Solo atacar"),
+    ("walls", "Mejorar muros"),
+    ("cheapest", "Mejorar lo mas barato"),
+    ("heroes", "Mejorar heroes"),
+]
 
 
-def mode_label(mode: str) -> str:
-    return dict(MODES).get(mode, MODES[0][1])
+def village_label(village: str) -> str:
+    return dict(VILLAGES).get(village, VILLAGES[0][1])
 
 
-def mode_from_label(label: str) -> str:
-    return next((k for k, v in MODES if v == label), "none")
+def village_from_label(label: str) -> str | None:
+    return next((key for key, value in VILLAGES if value == label), None)
 
 
-MODE_HELP = {
-    "none": "Solo ataca: no gasta recursos entre ataques.",
+def upgrade_label(upgrade: str) -> str:
+    return dict(UPGRADES).get(upgrade, UPGRADES[0][1])
+
+
+def upgrade_from_label(label: str) -> str | None:
+    return next((key for key, value in UPGRADES if value == label), None)
+
+
+VILLAGE_HELP = {
+    "main": "Ataca y mejora en la aldea principal.",
+    "builder": "Solo farmea la aldea nocturna hasta llenar su oro. Solo se mejora la aldea principal.",
+    "both": "Aldea principal y, cuando no queda nada que hacer, farmea la nocturna hasta llenar su oro.",
+}
+
+UPGRADE_HELP = {
+    "none": "Solo ataca; no mejora entre ataques.",
     "walls": "Ataca hasta llenar oro o elixir, mejora muros con los dos y vuelve a atacar. "
              "Mientras no hay constructor libre, farmea en la aldea pequena.",
-    "night": "Solo farmea la aldea pequena: ataca, recoge el carro y vuelve. Para al llenarse su oro.",
-    "busy": "Antes de cada ataque usa cada constructor, investigador o mascota libre en la mejora mas barata.",
+    "cheapest": "Ataca hasta llenar un deposito y mejora lo mas barato; si no queda, mejora cualquier cosa. "
+                "Si no puede iniciar nada, vuelve a comprobarlo cada 5 minutos.",
+    "heroes": "Ataca hasta llenar un deposito y mejora heroes; si no quedan, mejora cualquier cosa. "
+              "Si no puede iniciar nada, vuelve a comprobarlo cada 5 minutos.",
 }
 
 
-def mode_help(mode: str) -> str:
-    return MODE_HELP.get(mode, MODE_HELP["none"])
+def village_help(village: str) -> str:
+    return VILLAGE_HELP.get(village, VILLAGE_HELP["main"])
 
 
-def hero_option_applies(mode: str) -> bool:
-    """'Heroes primero' only changes what the cheapest-upgrade routine picks."""
-    return mode == "busy"
+def upgrade_help(upgrade: str) -> str:
+    return UPGRADE_HELP.get(upgrade, UPGRADE_HELP["none"])
 
 
 _LOG_BAD = ("Error", "No se pudo", "Atencion", "Tiempo agotado", "Durante la recuperacion")

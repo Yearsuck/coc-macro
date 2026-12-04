@@ -44,6 +44,11 @@ class ModeGame(FakeGame):
 
 
 def make(game, **cfg):
+    legacy_mode = cfg.pop("mode", None)
+    if legacy_mode == "night":
+        cfg.setdefault("village", "builder")
+    elif legacy_mode is not None:
+        cfg.setdefault("upgrade", {"busy": "cheapest"}.get(legacy_mode, legacy_mode))
     logs, stop = [], threading.Event()
     bot = Bot(game, config.Config(**cfg), logs.append, stop, sleep=lambda s: None)
     return bot, logs, stop
@@ -55,6 +60,108 @@ def test_no_mode_never_calls_hooks():
     bot.wait_if_full()
     bot.spend_free_slots()
     assert g.polls == 0 and g.upgrades == []
+
+
+def test_expensive_waits_for_a_full_storage_then_falls_back_to_busy():
+    class Expensive(ModeGame):
+        def upgrade(self, kind, log=None, check=None):
+            self.upgrades.append(kind)
+            if kind == "busy":
+                self.slots = [{"builders": 0}]
+                self.levels = [{"gold": False, "elixir": False}]
+                return True
+            return False
+
+    g = Expensive(slots=[{"builders": 1}], levels=[{"gold": False, "elixir": False}])
+    bot, _, _ = make(g, upgrade="expensive")
+    bot.spend_free_slots()
+    assert g.upgrades == []
+
+    g.levels = [{"gold": True, "elixir": False}]
+    bot.spend_free_slots()
+    assert g.upgrades == ["expensive", "busy"]
+
+
+def test_heroes_falls_back_to_busy_when_a_builder_is_free():
+    class Heroes(ModeGame):
+        def upgrade(self, kind, log=None, check=None):
+            self.upgrades.append(kind)
+            if kind == "busy":
+                self.slots = [{"builders": 0}]
+                self.levels = [{"gold": False, "elixir": False}]
+                return True
+            return False
+
+    g = Heroes(slots=[{"builders": 1}], levels=[{"gold": True, "elixir": False}])
+    bot, _, _ = make(g, upgrade="heroes")
+    bot.spend_free_slots()
+    assert g.upgrades == ["heroes", "busy"]
+
+
+def test_full_mode_waits_for_a_builder_and_rechecks_without_attacking():
+    slept = []
+
+    class Waiting(ModeGame):
+        def upgrade(self, kind, log=None, check=None):
+            self.upgrades.append(kind)
+            self.full = [False]
+            self.levels = [{"gold": False, "elixir": False}]
+            self.slots = [{"builders": 0}]
+            return True
+
+    g = Waiting(slots=[{"builders": 0}], levels=[{"gold": True, "elixir": False}])
+    bot, _, stop = make(g, upgrade="expensive")
+
+    def sleep(seconds):
+        slept.append(seconds)
+        if sum(slept) >= bot_module.CHECK_FREE_S:
+            g.slots = [{"builders": 1}]
+
+    bot.sleep = sleep
+    _stop_after_first_attack(bot, stop)
+    bot.run()
+    assert sum(slept) >= bot_module.CHECK_FREE_S
+    assert g.upgrades == ["expensive"]
+    assert g.deployed == 1
+
+
+def test_full_mode_stops_when_nothing_can_start_and_stop_when_full_is_enabled():
+    g = ModeGame(full=[True], slots=[{"builders": 0}], levels=[{"gold": True, "elixir": True}])
+    bot, _, _ = make(g, upgrade="heroes", stop_when_full=True)
+    bot.run()
+    assert g.upgrades == [] and g.deployed == 0
+
+
+def test_both_farms_builder_base_only_after_main_village_is_full():
+    class Both(ModeGame):
+        def __init__(self):
+            super().__init__(reads=[GOOD, GOOD], damages=[60])
+            self.full = [False]
+            self.visits = 0
+
+        def click_button(self, name):
+            super().click_button(name)
+            if name == "attack":
+                self.full = [True]
+
+        def farm_builder_base(self, log, check):
+            self.visits += 1
+            stop.set()
+            return "full"
+
+    g = Both()
+    logs, stop = [], threading.Event()
+    bot = Bot(g, config.Config(village="both"), logs.append, stop, sleep=lambda s: None)
+    bot.run()
+    assert g.deployed == 1 and g.visits == 1
+
+
+def test_main_attack_only_never_visits_the_builder_base():
+    g = BoatGame(["full"])
+    bot, _, stop = make(g)
+    _stop_after_first_attack(bot, stop)
+    bot.run()
+    assert g.visits == 0 and g.deployed == 1
 
 
 def test_walls_runs_only_when_storage_full_and_builder_free():
@@ -81,11 +188,19 @@ def test_unreadable_counter_counts_as_none_free():
     assert g.upgrades == []
 
 
-def test_busy_runs_for_a_free_researcher_but_walls_does_not():
-    g = ModeGame(slots=[{"builders": 0, "researchers": 1}], levels=[{"gold": False, "elixir": False}])
+def test_cheapest_waits_for_full_storages_and_can_use_a_free_researcher():
+    class Researcher(ModeGame):
+        def upgrade(self, kind, log=None, check=None):
+            self.upgrades.append(kind)
+            self.slots = [{"builders": 0, "researchers": 0}]
+            self.levels = [{"gold": False, "elixir": False}]
+            return True
+
+    g = Researcher(slots=[{"builders": 0, "researchers": 1}], levels=[{"gold": False, "elixir": False}])
     walls, _, _ = make(g, mode="walls")
     walls.spend_free_slots()
     assert g.upgrades == []
+    g.levels = [{"gold": True, "elixir": False}]
     busy, _, _ = make(g, mode="busy")
     busy.spend_free_slots()
     assert g.upgrades == ["busy"]
@@ -119,18 +234,18 @@ def test_walls_full_storage_waits_for_free_builder_in_spend_free_slots_then_upgr
 
 
 def test_busy_failed_upgrade_while_full_pauses_before_retrying():
-    # Old name: test_failed_upgrade_while_full_pauses_before_retrying
-    # Rewritten to mode="busy" because walls mode no longer retries/pauses in wait_if_full (Spec 1.3e, 1.4).
+    # A full storage with nothing affordable is checked again after CHECK_FREE_S.
     slept = []
 
-    def stop_soon(game):
-        if game.polls >= 3:
+    def sleep(seconds):
+        slept.append(seconds)
+        if sum(slept) >= bot_module.CHECK_FREE_S + 5:
             stop.set()
-    g = ModeGame(full=[True], slots=[{"builders": 1}], upgrade_ok=False, on_poll=stop_soon)
+    g = ModeGame(full=[True], slots=[{"builders": 1}], upgrade_ok=False)
     logs, stop = [], threading.Event()
-    bot = Bot(g, config.Config(mode="busy"), logs.append, stop, sleep=slept.append)
+    bot = Bot(g, config.Config(upgrade="cheapest"), logs.append, stop, sleep=sleep)
     bot.run()
-    assert g.upgrades and sum(slept) >= bot_module.FAIL_WAIT_S * (len(g.upgrades) - 1)
+    assert g.upgrades and sum(slept) >= bot_module.CHECK_FREE_S
 
 
 def test_hook_failure_does_not_stop_the_bot():
@@ -169,13 +284,16 @@ def test_unreadable_game_state_never_takes_the_bot_down():
     assert g.upgrades == [] and sum("No pude leer" in m for m in logs) == 3
 
 
-def test_busy_mode_waits_by_spending_even_with_no_village_slot_free():
-    def release(game):
-        if game.upgrades:
-            game.full = [False]
-    g = ModeGame(full=[True], slots=[{"builders": 0, "researchers": 0}], on_poll=release)
+def test_cheapest_spends_from_a_free_researcher_when_storage_is_full():
+    class Researcher(ModeGame):
+        def upgrade(self, kind, log=None, check=None):
+            self.upgrades.append(kind)
+            self.full = [False]
+            self.slots = [{"builders": 0, "researchers": 0}]
+            return True
+    g = Researcher(full=[True], slots=[{"builders": 0, "researchers": 1}])
     bot, _, _ = make(g, mode="busy")
-    bot.wait_if_full()
+    bot.spend_free_slots()
     assert g.upgrades == ["busy"]
 
 
@@ -202,7 +320,7 @@ def test_the_upgrade_phase_is_announced_to_the_window():
     phases = []
     g = ModeGame(slots=[{"builders": 1}, {"builders": 0}], levels=[{"gold": True, "elixir": False}])
     logs, stop = [], threading.Event()
-    bot = Bot(g, config.Config(mode="walls"), logs.append, stop, sleep=lambda s: None, on_phase=phases.append)
+    bot = Bot(g, config.Config(upgrade="walls"), logs.append, stop, sleep=lambda s: None, on_phase=phases.append)
     bot.spend_free_slots()
     assert phases == ["upgrade"]
 
@@ -331,7 +449,7 @@ def _stop_after_first_attack(bot, stop):
     bot.run_once = lambda: (real(), stop.set())[0]
 
 
-def test_busy_spends_before_the_first_attack_not_only_after_one():
+def test_cheapest_does_not_spend_before_storages_are_full():
     class Order(ModeGame):
         def upgrade(self, kind, log=None, check=None):
             self.at_upgrade = list(self.clicks)
@@ -340,18 +458,33 @@ def test_busy_spends_before_the_first_attack_not_only_after_one():
     bot, _, stop = make(g, mode="busy")
     _stop_after_first_attack(bot, stop)
     bot.run()
-    assert g.at_upgrade == [] and g.upgrades == ["busy"] and g.deployed == 1
+    assert g.upgrades == [] and g.deployed == 1
 
 
-def test_busy_always_looks_in_the_menu_because_only_it_shows_the_pets():
-    g = ModeGame(slots=[{"builders": 0, "researchers": 0}])
+def test_cheapest_checks_all_free_slot_types_after_storage_fills():
+    class PetUpgrade(ModeGame):
+        def upgrade(self, kind, log=None, check=None):
+            self.upgrades.append(kind)
+            self.slots = [{"builders": 0, "researchers": 0, "pets": 0}]
+            self.levels = [{"gold": False, "elixir": False}]
+            return True
+
+    g = PetUpgrade(slots=[{"builders": 0, "researchers": 0, "pets": 1}],
+                   levels=[{"gold": True, "elixir": False}])
     bot, _, _ = make(g, mode="busy")
     bot.spend_free_slots()
     assert g.upgrades == ["busy"]
 
 
-def test_busy_calls_the_routine_once_because_it_drains_every_tab_itself():
-    g = ModeGame(slots=[{"builders": 3}])
+def test_cheapest_retries_until_the_routine_drains_all_free_slots():
+    class DrainsSlots(ModeGame):
+        def upgrade(self, kind, log=None, check=None):
+            self.upgrades.append(kind)
+            self.slots = [{"builders": 0, "researchers": 0, "pets": 0}]
+            self.levels = [{"gold": False, "elixir": False}]
+            return True
+
+    g = DrainsSlots(slots=[{"builders": 3}], levels=[{"gold": True, "elixir": False}])
     bot, _, _ = make(g, mode="busy")
     bot.spend_free_slots()
     assert g.upgrades == ["busy"]
@@ -462,7 +595,7 @@ def test_busy_mode_says_the_storages_are_full_while_it_waits():
             stop.set()
     g = ModeGame(full=[True], slots=[{"builders": 0}], upgrade_ok=False, on_poll=stop_soon)
     logs, stop = [], threading.Event()
-    bot = Bot(g, config.Config(mode="busy", stop_when_full=True), logs.append, stop, sleep=lambda s: None)
+    bot = Bot(g, config.Config(upgrade="cheapest", stop_when_full=True), logs.append, stop, sleep=lambda s: None)
     bot.run()
     assert sum("llenos" in m.lower() for m in logs) == 1
 
@@ -471,19 +604,23 @@ def test_a_menu_left_open_by_the_upgrades_is_closed_before_reading_the_storages(
     order = []
 
     class Leaves(ModeGame):
+        started = False
+
         def upgrade(self, kind, log=None, check=None):
             order.append("upgrade")
+            self.started = True
             return True
 
         def close_menu(self):
             order.append("close")
             return False
 
-        def storages_full(self):
+        def storage_levels(self):
             order.append("storages")
-            return False
+            full = not self.started
+            return {"gold": full, "elixir": False}
     g = Leaves(slots=[{"builders": 1}])
-    bot, _, stop = make(g, mode="busy", stop_when_full=True)
+    bot, _, stop = make(g, mode="busy")
     _stop_after_first_attack(bot, stop)
     bot.run()
     i = order.index("upgrade")
@@ -539,8 +676,8 @@ def test_walls_still_run_when_the_surplus_could_not_be_paid():
 
 
 def test_busy_mode_never_asks_for_the_surplus_routine():
-    g = KeepGame(builders=4)
-    bot, _, _ = make(g, mode="busy")
+    g = KeepGame(builders=4, levels=[{"gold": True, "elixir": False}])
+    bot, _, _ = make(g, mode="busy", stop_when_full=True)
     bot.spend_free_slots()
     assert g.kinds == ["busy"]
 
@@ -592,7 +729,7 @@ def test_walls_wait_when_only_the_goblin_is_left_after_the_surplus():
             assert "walls" not in g.kinds                           # still waiting: the walls were not tried
             g.builders = 1
 
-    Bot(g, config.Config(mode="walls"), logs.append, threading.Event(), sleep=sleep).spend_free_slots()
+    Bot(g, config.Config(upgrade="walls"), logs.append, threading.Event(), sleep=sleep).spend_free_slots()
     assert any("sin constructor libre" in m for m in logs) and "walls" in g.kinds
 
 
@@ -600,7 +737,7 @@ def test_the_walls_wait_for_the_hud_after_the_surplus_before_looking_at_the_coun
     slept = []
     g = KeepGame(builders=3, levels=[{"gold": True, "elixir": False}])
     logs, stop = [], threading.Event()
-    bot = Bot(g, config.Config(mode="walls"), logs.append, stop, sleep=slept.append)
+    bot = Bot(g, config.Config(upgrade="walls"), logs.append, stop, sleep=slept.append)
     bot.spend_free_slots()
     assert any(x >= bot_module.STORAGE_SETTLE for x in slept)
 
@@ -815,7 +952,7 @@ def test_walls_with_stop_when_full_retry_the_routine_after_a_pause_while_everyth
     g = ModeGame(full=[True], levels=[{"gold": True, "elixir": True}], slots=[{"builders": 1}],
                  upgrade_ok=False, on_poll=stop_soon)
     logs, stop = [], threading.Event()
-    bot = Bot(g, config.Config(mode="walls", stop_when_full=True), logs.append, stop, sleep=slept.append)
+    bot = Bot(g, config.Config(upgrade="walls", stop_when_full=True), logs.append, stop, sleep=slept.append)
     bot.run()
     assert len(g.upgrades) >= 3 and sum(slept) >= bot_module.FAIL_WAIT_S
 
@@ -825,7 +962,7 @@ def test_waiting_for_a_builder_is_announced_to_the_window():
     g = ModeGame(slots=[{"builders": 0}, {"builders": 1}],
                  levels=[{"gold": True, "elixir": False}, {"gold": True, "elixir": False}, {"gold": False, "elixir": False}])
     logs, stop = [], threading.Event()
-    bot = Bot(g, config.Config(mode="walls"), logs.append, stop, sleep=lambda s: None, on_phase=phases.append)
+    bot = Bot(g, config.Config(upgrade="walls"), logs.append, stop, sleep=lambda s: None, on_phase=phases.append)
     bot.spend_free_slots()
     assert phases[:2] == ["wait_builder", "upgrade"]
 
@@ -972,7 +1109,7 @@ def test_walls_farm_the_builder_base_while_no_builder_is_free(results, visits):
         if len(naps) > 3000:
             g.builders = 1
 
-    Bot(g, config.Config(mode="walls"), lambda m: None, threading.Event(), sleep=sleep).spend_free_slots()
+    Bot(g, config.Config(upgrade="walls"), lambda m: None, threading.Event(), sleep=sleep).spend_free_slots()
     assert g.visits == visits and "walls" in g.kinds
 
 
@@ -984,7 +1121,7 @@ def test_no_village_routine_runs_while_stuck_in_the_builder_base():
             return False if self.visits else None
 
     g = Marooned(["failed", "ok"])
-    bot = Bot(g, config.Config(mode="walls"), lambda m: None, threading.Event(), sleep=lambda s: None)
+    bot = Bot(g, config.Config(upgrade="walls"), lambda m: None, threading.Event(), sleep=lambda s: None)
     with pytest.raises(bot_module._Stuck):
         bot.spend_free_slots()
     assert "walls" not in g.kinds
@@ -1006,7 +1143,7 @@ def test_a_disconnection_during_a_visit_is_not_a_farming_failure():
             return result
 
     g = Dropped(["failed", "ok"])
-    bot = Bot(g, config.Config(mode="walls"), lambda m: None, threading.Event(), sleep=lambda s: None)
+    bot = Bot(g, config.Config(upgrade="walls"), lambda m: None, threading.Event(), sleep=lambda s: None)
     bot.spend_free_slots()
     assert bot._farm_failures == 0 and "walls" in g.kinds
 
@@ -1016,7 +1153,7 @@ def test_a_disconnection_during_a_visit_is_not_a_farming_failure():
 def test_night_mode_only_visits_the_builder_base_and_stops_when_done(results, visits, last):
     g = BoatGame(results)
     logs = []
-    bot = Bot(g, config.Config(mode="night"), logs.append, threading.Event(), sleep=lambda s: None)
+    bot = Bot(g, config.Config(village="builder"), logs.append, threading.Event(), sleep=lambda s: None)
     bot.run()
     assert g.visits == visits and g.kinds == [] and bot.attacks_done == 0
     assert last in logs[-1]
@@ -1024,6 +1161,6 @@ def test_night_mode_only_visits_the_builder_base_and_stops_when_done(results, vi
 
 def test_night_mode_simulation_stops_without_visiting():
     g = BoatGame(["ok"])
-    bot = Bot(g, config.Config(mode="night"), lambda m: None, threading.Event(), sleep=lambda s: None, dry_run=True)
+    bot = Bot(g, config.Config(village="builder"), lambda m: None, threading.Event(), sleep=lambda s: None, dry_run=True)
     bot.run()
     assert g.visits == 0

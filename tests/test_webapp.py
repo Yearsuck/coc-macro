@@ -372,3 +372,14 @@ def test_webui_clears_dirty_rules_on_account_switch_and_caches_repeated_rows():
     assert "sidebarSignature" in js and "if (signature === sidebarSignature)" in js
     assert "setupSignature" in js and "if (signature === setupSignature)" in js
     assert "stuckSignature" in js and "if (signature === stuckSignature)" in js
+
+
+def test_webui_exposes_village_and_upgrade_selectors():
+    html = (webapp.webui_dir() / "index.html").read_text(encoding="utf-8")
+    js = (webapp.webui_dir() / "app.js").read_text(encoding="utf-8")
+    for element_id in ("rule-village", "rule-upgrade", "village-help", "upgrade-help"):
+        assert f'id="{element_id}"' in html
+    for rule in ("village", "upgrade"):
+        assert f"{rule}: dom.rule{rule.title()}.value" in js
+        assert f"saveRulesPatch({{ {rule}: dom.rule{rule.title()}.value }}" in js
+    assert 'dom.ruleUpgrade.disabled = locked || rules.village === "builder";' in js
