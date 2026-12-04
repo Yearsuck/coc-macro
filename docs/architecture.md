@@ -237,7 +237,7 @@ The codebase in `cocmacro/` is divided into cohesive module groups. Every module
   - *Palette & Components (`theme:card`, `theme:label`, `theme:button`, `theme:entry`, `theme:apply_ttk_style`)*: Dark theme color palette (dark background `#14181f`, card background `#1d232d`, gold accent `#f2c14e`, green `#238636`, danger `#c93c37`). Configures TTK styles for dark Comboboxes and Scrollbars.
 - **`cocmacro/__main__.py`**: Application entry point.
   - Calls `cocmacro.gui.main()` by default, or opens `cocmacro.webapp` with `--web`. Both interfaces verify the Supercell warning acceptance flag (`data/accepted.flag`) before allowing game actions.
-- **`cocmacro/__init__.py`**: Package initialization exposing `__version__ = "0.15.1"`.
+- **`cocmacro/__init__.py`**: Package initialization exposing `__version__ = "0.16.0"`.
 
 ### 2.7 Updater and Preflight
 - **`cocmacro/preflight.py`**: Launch readiness verification.
