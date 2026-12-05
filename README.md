@@ -36,7 +36,7 @@ Windows desktop automation app for Clash of Clans running in **Google Play Games
 
 ## Quick Start
 
-1. Download `CoCMacro.exe` from the project's GitHub Releases page (or run from source with `python -m cocmacro`; add `--web` for the web interface).
+1. Download `CoCMacro.exe` from the project's GitHub Releases page (or run from source with `python -m cocmacro`; the old window is available with `--tk`).
 2. Open Clash of Clans in Google Play Games for PC. Keep the window restored (not minimized).
 3. Select your game window from the `Ventana` (Window) dropdown.
 4. **Calibration**: Shipped templates support standard 16:9 Spanish game windows out of the box. For other languages or window shapes, click `Calibrar` (Calibrate) and follow the on-screen prompts.

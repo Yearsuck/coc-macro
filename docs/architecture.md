@@ -218,7 +218,7 @@ The codebase in `cocmacro/` is divided into cohesive module groups. Every module
   - *Stuck Event Log & Analysis (`runlog:write_stuck`, `runlog:count_stuck`, `runlog:normalize_reason`)*: Appends JSON lines (`time`, `reason`, `screens`) to `data/logs/stuck_<index>.jsonl` and provides a pure counter grouping stuck records by digit-normalized reason.
 
 ### 2.6 GUI, Controller, Overlay, ViewModel, and Theme
-- **`cocmacro/webapp.py`** and **`cocmacro/webui/`**: Optional pywebview interface selected with `python -m cocmacro --web`. `webapp.Api` exposes controller actions to the local Spanish HTML/CSS/JavaScript UI, queues controller events for polling, and routes calibration overlay events to a dedicated Tk thread. The UI keeps controller logic independent of Tk and uses DOM text nodes for untrusted titles and log messages.
+- **`cocmacro/webapp.py`** and **`cocmacro/webui/`**: The default pywebview interface (the Tk one is behind `--tk`). `webapp.Api` exposes controller actions to the local Spanish HTML/CSS/JavaScript UI, queues controller events for polling, and routes calibration overlay events to a dedicated Tk thread. The UI keeps controller logic independent of Tk and uses DOM text nodes for untrusted titles and log messages.
 - **`cocmacro/overlay_thread.py`**: Owns a hidden Tk root and calibration overlays on a dedicated thread, dispatching queued overlay operations so the pywebview UI thread never calls Tk.
 - **`cocmacro/controller.py`**: Headless multi-account application controller (free of Tkinter/pywebview).
   - *State & Events (`controller:Controller`, `controller:Deps`)*: Loads the account registry (up to `accounts.MAX_ACCOUNTS`), exposes a JSON-serialisable `state()` snapshot (chips, setup steps, phase steps, rules, modes, recordings, window list with `in_use`, counters, `can_start`/`can_calibrate`), and emits JSON-serialisable events (`state`, `log`, `reading`, `overlay`, `update`, `quit`) via a callback without holding internal locks.
@@ -236,8 +236,8 @@ The codebase in `cocmacro/` is divided into cohesive module groups. Every module
 - **`cocmacro/theme.py`**: Visual design and styling.
   - *Palette & Components (`theme:card`, `theme:label`, `theme:button`, `theme:entry`, `theme:apply_ttk_style`)*: Dark theme color palette (dark background `#14181f`, card background `#1d232d`, gold accent `#f2c14e`, green `#238636`, danger `#c93c37`). Configures TTK styles for dark Comboboxes and Scrollbars.
 - **`cocmacro/__main__.py`**: Application entry point.
-  - Calls `cocmacro.gui.main()` by default, or opens `cocmacro.webapp` with `--web`. Both interfaces verify the Supercell warning acceptance flag (`data/accepted.flag`) before allowing game actions.
-- **`cocmacro/__init__.py`**: Package initialization exposing `__version__ = "0.17.0"`.
+  - Opens `cocmacro.webapp`; `cocmacro.gui.main()` with `--tk` or when the web view cannot open. Both interfaces verify the Supercell warning acceptance flag (`data/accepted.flag`) before allowing game actions.
+- **`cocmacro/__init__.py`**: Package initialization exposing `__version__ = "0.18.0"`.
 
 ### 2.7 Updater and Preflight
 - **`cocmacro/preflight.py`**: Launch readiness verification.

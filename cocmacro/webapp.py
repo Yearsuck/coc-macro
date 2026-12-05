@@ -241,6 +241,10 @@ class Api:
 def main(data_dir: Path | None = None) -> None:
     """Open the pywebview desktop window for CoC Macro."""
     import webview
+    from webview.platforms import winforms
+
+    if winforms.renderer != "edgechromium":        # the old engine would show a blank window
+        raise RuntimeError("Falta Microsoft Edge WebView2")
 
     api = Api(data_dir)
     state = api.get_state()
