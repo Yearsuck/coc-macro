@@ -32,3 +32,13 @@
 ## Open
 
 - Gems must never be spent, in either village: the Builder Base upgrade windows have to be learnt first.
+
+## Builder Base upgrades: not built (2026-12-05)
+
+Looked at the Builder Base Construir menu: same `build` position, a "Estructuras" list with running upgrades,
+walls and buildings priced in Builder gold, and two tabs (builders `x/3`, laboratory `x/1`). Both counters read 0
+free, so the upgrade window was never seen. It is not built blind: that window must be learnt first so that gems
+are never spent.
+
+Next: with a free Builder Base builder, capture the upgrade window, its confirm button and the "no builder" notice,
+then reuse the main village routine against them.
