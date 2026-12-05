@@ -597,9 +597,11 @@ def test_a_wheel_event_from_nowhere_is_ignored(app):
 def test_a_big_screen_gets_the_default_size(app, monkeypatch):
     monkeypatch.setattr(app.root, "winfo_screenheight", lambda: 5000)
     monkeypatch.setattr(app.root, "winfo_screenwidth", lambda: 5000)
+    asked = []
+    # what is asked for, not what is granted: Windows caps a real window at the real screen's height
+    monkeypatch.setattr(app.root, "geometry", asked.append)
     app._initial_size()
-    app.root.update()
-    assert _size(app) == gui.DEFAULT_SIZE
+    assert asked == ["%dx%d" % gui.DEFAULT_SIZE]
 
 
 def _only_the_state_card(panel):
