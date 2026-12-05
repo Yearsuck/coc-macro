@@ -446,34 +446,36 @@ class AccountPanel(tk.Frame):
         self._wrap(theme.label(a, "0:00 desactiva la regla del reloj.", 8, fg=MUTED, wraplength=200,
                                justify="left"), a).pack(anchor="w", pady=(2, 0))
         b = self.rules_b = tk.Frame(inner, bg=CARD)
+        theme.label(b, "Aldea", 10, True).pack(anchor="w", pady=(0, 4))
+        self.village_combo = ttk.Combobox(b, state="readonly", width=22, style="Dark.TCombobox",
+                                          font=theme.font(10), values=[v for _, v in vm.VILLAGES])
+        self.village_combo.set(vm.village_label(self.cfg.village))
+        self.village_combo.pack(fill="x", ipady=3)
+        self.village_combo.bind("<<ComboboxSelected>>", self._on_village_selected)
+        self.village_help = self._wrap(theme.label(b, "", 8, fg=MUTED, wraplength=200, justify="left"), b)
+        self.village_help.pack(anchor="w", pady=(5, 0))
         theme.label(b, "Entre ataques", 10, True).pack(anchor="w", pady=(0, 4))
-        self.mode_combo = ttk.Combobox(b, state="readonly", width=22, style="Dark.TCombobox",
-                                       font=theme.font(10), values=[v for _, v in vm.MODES])
-        self.mode_combo.set(vm.mode_label(self.cfg.mode))
-        self.mode_combo.pack(fill="x", ipady=3)
-        self.mode_combo.bind("<<ComboboxSelected>>", self._on_mode_selected)
-        self.mode_help = self._wrap(theme.label(b, "", 8, fg=MUTED, wraplength=200, justify="left"), b)
-        self.mode_help.pack(anchor="w", pady=(5, 0))
+        self.upgrade_combo = ttk.Combobox(b, state="readonly", width=22, style="Dark.TCombobox",
+                                          font=theme.font(10), values=[v for _, v in vm.UPGRADES])
+        self.upgrade_combo.set(vm.upgrade_label(self.cfg.upgrade))
+        self.upgrade_combo.pack(fill="x", ipady=3)
+        self.upgrade_combo.bind("<<ComboboxSelected>>", self._on_upgrade_selected)
+        self.upgrade_help = self._wrap(theme.label(b, "", 8, fg=MUTED, wraplength=200, justify="left"), b)
+        self.upgrade_help.pack(anchor="w", pady=(5, 0))
         self.full_var = tk.BooleanVar(value=self.cfg.stop_when_full)
         self.full_chk = tk.Checkbutton(b, text="Parar si los depositos estan llenos", variable=self.full_var,
                                        bg=CARD, fg=TEXT, activebackground=CARD, activeforeground=TEXT,
                                        selectcolor=BG, font=theme.font(9), highlightthickness=0, bd=0,
                                        justify="left")
         self.full_chk.pack(anchor="w", pady=(6, 0))
-        self.hero_var = tk.BooleanVar(value=self.cfg.prioritize_heroes)
-        self.hero_chk = tk.Checkbutton(b, text="Heroes primero", variable=self.hero_var,
-                                       bg=CARD, fg=TEXT, activebackground=CARD, activeforeground=TEXT,
-                                       selectcolor=BG, font=theme.font(9), highlightthickness=0, bd=0,
-                                       justify="left")
         self._wrap(self.full_chk, b, 30)             # 30: the tick box at the left of the text
-        self._wrap(self.hero_chk, b, 30)
         theme.label(b, "Despliegue", 10, True).pack(anchor="w", pady=(14, 4))
         self.combo = ttk.Combobox(b, state="readonly", width=22, style="Dark.TCombobox",
                                   font=theme.font(10))
         self.combo.pack(fill="x", ipady=3)
         self._rules_split = None
         self._grid_rules(False)
-        self._on_mode_selected()
+        self._on_village_selected()
         return self.rules
 
     def _grid_rules(self, split: bool):
@@ -489,17 +491,29 @@ class AccountPanel(tk.Frame):
         else:
             self.rules_b.grid(row=2, column=0, sticky="new", pady=(14, 0), padx=0)
 
-    def _on_mode_selected(self, event=None):
-        """The options under 'Entre ataques' follow the mode: its one-line explanation, and 'Heroes primero'
-        only where it has an effect."""
-        mode = vm.mode_from_label(self.mode_combo.get())
-        self.mode_help.configure(text=vm.mode_help(mode))
-        if vm.hero_option_applies(mode):
-            self.hero_chk.pack(anchor="w", pady=(2, 0), after=self.full_chk)
-        else:
-            self.hero_chk.pack_forget()
-        self.mode_combo.selection_clear()            # a readonly combobox keeps its text selected after a pick
+    def _on_village_selected(self, event=None):
+        village = vm.village_from_label(self.village_combo.get()) or self.cfg.village
+        self.village_help.configure(text=vm.village_help(village))
+        self._update_upgrade_selector()
+        self.village_combo.selection_clear()
         self._schedule_layout()
+
+    def _on_upgrade_selected(self, event=None):
+        upgrade = vm.upgrade_from_label(self.upgrade_combo.get()) or self.cfg.upgrade
+        village = vm.village_from_label(self.village_combo.get()) or self.cfg.village
+        if village != "builder":
+            self.upgrade_help.configure(text=vm.upgrade_help(upgrade))
+        self.upgrade_combo.selection_clear()
+        self._schedule_layout()
+
+    def _update_upgrade_selector(self, locked=False):
+        village = vm.village_from_label(self.village_combo.get()) or self.cfg.village
+        if village == "builder":
+            self.upgrade_help.configure(text=vm.village_help(village))
+        else:
+            upgrade = vm.upgrade_from_label(self.upgrade_combo.get()) or self.cfg.upgrade
+            self.upgrade_help.configure(text=vm.upgrade_help(upgrade))
+        self.upgrade_combo.configure(state="disabled" if locked or village == "builder" else "readonly")
 
     def _prep_card(self, parent) -> tk.Frame:
         c = theme.card(parent)
@@ -698,11 +712,11 @@ class AccountPanel(tk.Frame):
         for e in self.rule_entries:
             e.configure(state="disabled" if locked else "normal")
         self.combo.configure(state="disabled" if locked else "readonly")
-        self.mode_combo.configure(state="disabled" if locked else "readonly")
+        self.village_combo.configure(state="disabled" if locked else "readonly")
+        self._update_upgrade_selector(locked)
         self.win_combo.configure(state="disabled" if locked else "readonly")
         theme.set_enabled(self.btn_win_refresh, not locked, "secondary")
         self.full_chk.configure(state="disabled" if locked else "normal")
-        self.hero_chk.configure(state="disabled" if locked else "normal")
         self.rules_caption.configure(text="REGLAS (BLOQUEADAS MIENTRAS ATACA)" if locked else "REGLAS")
         theme.set_enabled(self.btn_cal, not blocked_by_exclusive, "secondary")
         theme.set_enabled(self.btn_cal_timer, not blocked_by_exclusive, "secondary")
@@ -820,9 +834,9 @@ class AccountPanel(tk.Frame):
             messagebox.showerror("CoC Macro", str(e))
             return False
         self.cfg.deployment = self.combo.get() or self.cfg.deployment
-        self.cfg.mode = vm.mode_from_label(self.mode_combo.get())
+        self.cfg.village = vm.village_from_label(self.village_combo.get()) or self.cfg.village
+        self.cfg.upgrade = vm.upgrade_from_label(self.upgrade_combo.get()) or self.cfg.upgrade
         self.cfg.stop_when_full = self.full_var.get()
-        self.cfg.prioritize_heroes = self.hero_var.get()
         self.cfg.auto_check_updates = self.auto_upd.get()
         DATA.mkdir(exist_ok=True)
         config.save(self.cfg, self.cfg_path)
@@ -883,7 +897,7 @@ class AccountPanel(tk.Frame):
                                on_reading=lambda r: self.q.put(("reading", r)),
                                on_stuck=lambda reason, screens: runlog.write_stuck(DATA, self.index, reason, screens))
             self.log("Simulacion (no pulsa nada)" if dry else "Empezando bucle de ataques (F8 para parar)")
-            if dry and self.cfg.mode != "night":
+            if dry and self.cfg.village != "builder":
                 self.bot.run_once()
             else:
                 self.bot.run()

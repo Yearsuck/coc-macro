@@ -2,7 +2,7 @@ import cv2
 import numpy as np
 import pytest
 
-from cocmacro import armybar, autodeploy, recorder, redline
+from cocmacro import armybar, autodeploy, config, recorder, redline
 
 TOP = 729 - armybar.STRIP_H
 
@@ -118,7 +118,7 @@ def test_every_point_of_a_ring_of_any_length_is_used_before_one_repeats(size):
 def test_nothing_is_tapped_once_the_battle_is_over_or_when_a_key_is_not_taken():
     over = FakeBar({"1": 9})
     over.tap = lambda x, y: setattr(over, "taps", over.taps + 1) or False      # dropped: another account held input
-    state = iter([True])
+    state = iter([True, True, True])  # the bar, the first card, after getting the channel
     autodeploy.deploy(over, lambda m: None, lambda: None, lambda s: None, lambda: next(state, False))
     assert over.taps == 1
     deaf = FakeBar({"1": 9, "z": 1, "a": 1})
@@ -131,3 +131,39 @@ def test_a_recording_cannot_take_the_automatic_name(tmp_path):
     rec = recorder.Recording(recorder.AUTO, 1.78, [])
     recorder.save_recording(rec, tmp_path)
     assert rec.name != recorder.AUTO and recorder.list_recordings(tmp_path) == [rec.name]
+
+
+def test_a_new_account_deploys_automatically_and_a_recording_stays_selectable():
+    assert config.Config().deployment == recorder.AUTO
+
+
+@pytest.mark.parametrize("keys, ok", [("1 2 q a", True), ("s d a", False), ("1 s d s", False)])
+def test_only_a_plausible_bar_is_deployed(keys, ok):
+    bar_ = [armybar.Card(k, armybar._kind(k), i * 83) for i, k in enumerate(keys.split())]
+    assert armybar.plausible(bar_) is ok
+
+
+def test_nothing_is_touched_when_there_is_no_battle_on_screen():
+    scr = FakeBar({"1": 9})
+    assert autodeploy.deploy(scr, lambda m: None, lambda: None, lambda s: None, lambda: False) is False
+    assert scr.taps == 0 and scr.pressed == []
+
+
+def test_a_misread_red_line_ends_at_the_map_edge(monkeypatch):
+    inside = [(0.5, 0.4 + i / 1000) for i in range(20)]
+    monkeypatch.setattr(redline, "drop_points", lambda frame, field: inside)
+
+    class Refusing(FakeBar):
+        def tap(self, x, y):
+            return super().tap(x, y) if (x, y) not in inside else True
+
+    scr = Refusing({"1": 4, "q": 1})
+    autodeploy.deploy(scr, lambda m: None, lambda: None, lambda s: None, lambda: True)
+    assert scr.left["1"] <= 0 and scr.left["q"] <= 0
+
+
+def test_a_battle_that_ends_while_waiting_for_the_input_gets_no_taps():
+    scr = FakeBar({"1": 9})
+    looks = iter([True, True, False])      # the bar, the card, then after getting the channel
+    autodeploy.deploy(scr, lambda m: None, lambda: None, lambda s: None, lambda: next(looks, False))
+    assert scr.taps == 0

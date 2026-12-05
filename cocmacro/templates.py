@@ -101,6 +101,7 @@ def score(frame: np.ndarray, name: str, dir: Path,
 # 0.78-0.79 against each other, so they need a stricter cut than ordinary buttons.
 STRICT = 0.88
 STRICT_NAMES = {"filter_permanent", "filter_permanent_on", "filter_cost_min", "filter_cost_min_on",
+                "filter_cost_max", "filter_cost_max_on",
                 "filter_hero", "filter_hero_on", "skip_arrojatroncos", "skip_destructor", "skip_tiradora",
                 # the resource filters differ only in their icon colour; 'Muro' in a list row scores >= 0.93 on a
                 # wall row and <= 0.80 on any other name

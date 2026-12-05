@@ -28,6 +28,8 @@ STAR_BONUS_STEPS = 12     # chest taps + 'Continuar' presses at most (live: 3-4 
 STAR_TAP_S, STAR_CONTINUE_S = 1.2, 2.0     # the chest shakes after a tap; the reward fades out after Continuar
 INACTIVITY_TEMPLATES = (("reload_inactive_title", 0.80), ("reload_inactive_body", 0.75))
 ARMY_WINDOW_CLOSE = (0.918, 0.137)
+LOOT_LOWER = 0.008        # second try this much lower: in a loot bonus event the numbers are drawn lower (live: elixir
+                          # cut in half). Less than the gap between the gold and elixir boxes.
 
 
 GOLD_HUE, ELIXIR_HUE = (18, 40), (135, 175)   # OpenCV hue of the gold and elixir storage bars
@@ -51,6 +53,9 @@ class _Screen:
 
     def press(self, key: str) -> bool:
         return winctl.press_key(self.game.win, key, 0.03)
+
+    def held(self):
+        return winctl.exclusive_input(self.game.stop)
 
     def tap(self, x: float, y: float) -> bool:
         return winctl.click(self.game.win, x, y, hold_s=0.015, hover=False)
@@ -190,13 +195,13 @@ class RealGame:
         """The star bonus once the day's stars are in (live 2026-11-27): a chest to tap ('Toca', a few taps, one
         rolling pin each) until it opens, then the reward with a green 'Continuar', then the village. Goes through
         all of it in one call (the screens come and go between the bot's own looks). True if it was on screen."""
-        if self._found(first, "star_chest") is None and self._found(first, "star_continue") is None:
+        if all(self._found(first, n) is None for n in ("star_claim", "star_chest", "star_continue")):
             return False
         for i in range(STAR_BONUS_STEPS):
             if self.stop.is_set():
                 break
             frame = frames.grab(self.win)
-            button = self._found(frame, "star_continue")
+            button = self._found(frame, "star_continue") or self._found(frame, "star_claim")   # free: to the treasury
             chest = None if button else self._found(frame, "star_chest")
             if button is None and chest is None:
                 break                                  # back in the village (or another screen): done
@@ -296,8 +301,13 @@ class RealGame:
 
     def read_resources(self) -> tuple[int | None, int | None]:
         frame = frames.grab(self.win)
-        return (ocr.read_number(frame, self.cfg.regions["gold"]),
-                ocr.read_number(frame, self.cfg.regions["elixir"]))
+        return self._loot(frame, self.cfg.regions["gold"]), self._loot(frame, self.cfg.regions["elixir"])
+
+    def _loot(self, frame, region) -> int | None:
+        value = ocr.read_number(frame, region)
+        if value is None:
+            value = ocr.read_number(frame, (region[0], region[1] + LOOT_LOWER, region[2], region[3] + LOOT_LOWER))
+        return value
 
     def read_damage(self) -> int | None:
         return ocr.read_number(frames.grab(self.win), self.cfg.regions["damage"])
@@ -346,7 +356,12 @@ class RealGame:
             if kind == "walls":
                 return upgrades.upgrade_walls(scr, self.cfg, log, check, time.sleep)
             if kind == "busy":
-                return upgrades.upgrade_busy(scr, self.cfg, log, check, time.sleep, heroes=self.cfg.prioritize_heroes)
+                return upgrades.upgrade_busy(scr, self.cfg, log, check, time.sleep)
+            if kind == "heroes":
+                return upgrades.upgrade_busy(scr, self.cfg, log, check, time.sleep,
+                                             only=("builders",), hero_only=True)
+            if kind == "expensive":
+                return upgrades.upgrade_busy(scr, self.cfg, log, check, time.sleep, expensive=True)
             if kind == "surplus":      # walls mode: cheapest permanent upgrades for every builder beyond the one reserved
                 return upgrades.upgrade_busy(scr, self.cfg, log, check, time.sleep,
                                              only=("builders",), keep={"builders": 1})

@@ -16,8 +16,6 @@ python -m pytest -m integration            # needs the game window open: never i
 powershell -File scripts\build_exe.ps1     # dist\CoCMacro.exe (PyInstaller, one file)
 ```
 
-`test_gui_tabs.py::test_a_big_screen_gets_the_default_size` fails on `develop` on the maintainer's machine
-(1 failed, 765 passed on 2026-12-02); it was not investigated. Check the untouched base before blaming a change.
 
 ## Layout
 

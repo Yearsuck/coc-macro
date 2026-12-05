@@ -345,14 +345,13 @@ class Controller:
 
         windows = self._deps.list_windows()
         recordings = self._deps.list_recordings(self.rec_dir)
-        modes_info = [
-            {
-                "key": key,
-                "label": label,
-                "help": vm.mode_help(key),
-                "hero_option_applies": vm.hero_option_applies(key),
-            }
-            for key, label in vm.MODES
+        village_options = [
+            {"key": key, "label": label, "help": vm.village_help(key)}
+            for key, label in vm.VILLAGES
+        ]
+        upgrade_options = [
+            {"key": key, "label": label, "help": vm.upgrade_help(key)}
+            for key, label in vm.UPGRADES
         ]
         any_busy_or_running = any(a["busy"] or a["mode"] in ("running", "stopping") for a in raw_accounts)
 
@@ -409,9 +408,11 @@ class Controller:
                 "elixir_min": cfg.elixir_min,
                 "surrender_pct": cfg.surrender_pct,
                 "surrender_time": format_mmss(cfg.surrender_time_s),
-                "mode": cfg.mode,
+                "village": cfg.village,
+                "upgrade": cfg.upgrade,
+                "villages": village_options,
+                "upgrades": upgrade_options,
                 "stop_when_full": bool(cfg.stop_when_full),
-                "prioritize_heroes": bool(cfg.prioritize_heroes),
                 "deployment": cfg.deployment,
                 "auto_check_updates": bool(cfg.auto_check_updates),
             }
@@ -435,7 +436,6 @@ class Controller:
                 "state_title": state_title,
                 "phase_steps": phase_steps,
                 "rules": rules,
-                "modes": modes_info,
                 "recordings": list(recordings),
                 "attacks": raw["attacks"],
                 "recoveries": raw["recoveries"],
@@ -465,7 +465,6 @@ class Controller:
             "can_add": len(account_states) < accounts.MAX_ACCOUNTS,
             "max_accounts": accounts.MAX_ACCOUNTS,
             "exclusive_account": exclusive_idx,
-            "modes": modes_info,
             "accounts": account_states,
         }
 
@@ -539,19 +538,23 @@ class Controller:
                 except (ValueError, TypeError) as e:
                     return str(e)
 
+                village = rules.get("village", cfg.village)
+                if not isinstance(village, str) or village not in dict(vm.VILLAGES):
+                    return "Aldea no valida"
+                upgrade = rules.get("upgrade", cfg.upgrade)
+                if not isinstance(upgrade, str) or upgrade not in dict(vm.UPGRADES):
+                    return "Mejora no valida"
+
                 cfg.gold_min = gold_min
                 cfg.elixir_min = elixir_min
                 cfg.surrender_pct = surrender_pct
                 cfg.surrender_time_s = surrender_time_s
-                if "mode" in rules:
-                    raw_mode = str(rules["mode"])
-                    cfg.mode = raw_mode if raw_mode in dict(vm.MODES) else vm.mode_from_label(raw_mode)
+                cfg.village = village
+                cfg.upgrade = upgrade
                 if "deployment" in rules and str(rules["deployment"]):
                     cfg.deployment = str(rules["deployment"])
                 if "stop_when_full" in rules:
                     cfg.stop_when_full = bool(rules["stop_when_full"])
-                if "prioritize_heroes" in rules:
-                    cfg.prioritize_heroes = bool(rules["prioritize_heroes"])
                 if "auto_check_updates" in rules:
                     cfg.auto_check_updates = bool(rules["auto_check_updates"])
                 cfg_copy = copy.deepcopy(cfg)
@@ -634,7 +637,7 @@ class Controller:
             with self._lock:
                 acc.bot = b
             self._log(acc.index, "Simulacion (no pulsa nada)" if dry else "Empezando bucle de ataques (F8 para parar)")
-            if dry and cfg_snapshot.mode != "night":
+            if dry and cfg_snapshot.village != "builder":
                 b.run_once()
             else:
                 b.run()

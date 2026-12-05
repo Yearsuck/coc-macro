@@ -582,7 +582,7 @@ def test_the_wheel_scrolls_the_panel_but_not_over_the_log_or_a_dropdown(app):
     assert panel.canvas.yview()[0] > start
     here = panel.canvas.yview()[0]
     app._on_wheel(_Wheel(panel.logbox, -120))                        # over the log: the log takes it
-    app._on_wheel(_Wheel(panel.mode_combo, -120))                    # over a dropdown: the dropdown takes it
+    app._on_wheel(_Wheel(panel.upgrade_combo, -120))                 # over a dropdown: the dropdown takes it
     app.root.update()
     assert panel.canvas.yview()[0] == here
     app._on_wheel(_Wheel(panel.content, 1))                          # a gentle (touchpad) tick still scrolls
@@ -597,9 +597,11 @@ def test_a_wheel_event_from_nowhere_is_ignored(app):
 def test_a_big_screen_gets_the_default_size(app, monkeypatch):
     monkeypatch.setattr(app.root, "winfo_screenheight", lambda: 5000)
     monkeypatch.setattr(app.root, "winfo_screenwidth", lambda: 5000)
+    asked = []
+    # what is asked for, not what is granted: Windows caps a real window at the real screen's height
+    monkeypatch.setattr(app.root, "geometry", asked.append)
     app._initial_size()
-    app.root.update()
-    assert _size(app) == gui.DEFAULT_SIZE
+    assert asked == ["%dx%d" % gui.DEFAULT_SIZE]
 
 
 def _only_the_state_card(panel):
@@ -711,27 +713,35 @@ def test_the_panel_polls_the_recoveries_of_the_running_bot(app):
     assert panel.counter.cget("text") == "4" and panel.recov_counter.cget("text") == "2"
 
 
-# ── the options follow the mode; one failing pass must not stop the window ─────
+# ── village and upgrade rules stay in sync ─────────────────────────────────────
 
-def _pick_mode(panel, app, label):
-    panel.mode_combo.set(label)
-    panel.mode_combo.event_generate("<<ComboboxSelected>>")
+def _pick_rule(panel, app, combo, label):
+    combo.set(label)
+    combo.event_generate("<<ComboboxSelected>>")
     for _ in range(3):
         app.root.update()
 
 
-def test_the_heroes_option_and_the_help_line_follow_the_mode(app):
+def test_village_and_upgrade_selectors_round_trip_and_disable_for_builder_village(app):
     panel = app.panel
     calibrate_panel(panel)
     app.root.geometry("1000x900")
     app.root.update()
-    assert not panel.hero_chk.winfo_ismapped()                          # the default mode ignores heroes
-    for key, label in gui.vm.MODES:
-        _pick_mode(panel, app, label)
-        assert panel.mode_help.cget("text") == gui.vm.mode_help(key), key
-        assert bool(panel.hero_chk.winfo_ismapped()) == (key == "busy"), key
-    _pick_mode(panel, app, gui.vm.mode_label("none"))
-    assert not panel.hero_chk.winfo_ismapped()                          # and it goes away again
+    for key, label in gui.vm.VILLAGES:
+        _pick_rule(panel, app, panel.village_combo, label)
+        assert panel.village_help.cget("text") == gui.vm.village_help(key)
+        assert panel._read_cfg() is True
+        assert panel.cfg.village == key
+    for key, label in gui.vm.UPGRADES:
+        _pick_rule(panel, app, panel.upgrade_combo, label)
+        assert panel.upgrade_help.cget("text") == gui.vm.upgrade_help(key)
+        assert panel._read_cfg() is True
+        assert panel.cfg.upgrade == key
+    _pick_rule(panel, app, panel.village_combo, gui.vm.village_label("builder"))
+    assert str(panel.upgrade_combo.cget("state")) == "disabled"
+    assert panel.upgrade_help.cget("text") == gui.vm.village_help("builder")
+    _pick_rule(panel, app, panel.village_combo, gui.vm.village_label("main"))
+    assert str(panel.upgrade_combo.cget("state")) == "readonly"
 
 
 def test_a_failing_poll_still_arms_the_next_one(app):

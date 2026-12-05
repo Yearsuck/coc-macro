@@ -59,14 +59,19 @@ def test_setup_steps():
     assert all(s["done"] for s in vm.setup_steps(missing=[], deployment_ok=True))
 
 
-def test_mode_labels_roundtrip_and_unknown_means_none():
-    from cocmacro import viewmodel as vm
-    for key, label in vm.MODES:
-        assert vm.mode_from_label(vm.mode_label(key)) == key == vm.mode_from_label(label)
-    assert vm.mode_from_label("???") == "none" and vm.mode_label("???") == vm.MODES[0][1]
+@pytest.mark.parametrize("key,label", vm.VILLAGES)
+def test_village_labels_roundtrip(key, label):
+    assert vm.village_label(key) == label
+    assert vm.village_from_label(label) == key
 
 
-# ── texts of the new states and the mode help ──────────────────────────────────
+@pytest.mark.parametrize("key,label", vm.UPGRADES)
+def test_upgrade_labels_roundtrip(key, label):
+    assert vm.upgrade_label(key) == label
+    assert vm.upgrade_from_label(label) == key
+
+
+# ── texts of the new states and selector help ──────────────────────────────────
 
 @pytest.mark.parametrize("phase,title", [("upgrade", "Mejorando"), ("wait_builder", "Esperando un constructor libre"),
                                          ("recover", "Recuperandose de un atasco")])
@@ -79,21 +84,31 @@ def test_phases_between_attacks_are_no_step_of_the_stepper():
         assert all(state == "todo" for _, state in vm.phase_steps(phase))
 
 
-@pytest.mark.parametrize("mode", [k for k, _ in vm.MODES])
-def test_every_mode_says_what_it_does(mode):
-    assert vm.mode_help(mode).strip()
+@pytest.mark.parametrize("village", [k for k, _ in vm.VILLAGES])
+def test_every_village_has_help(village):
+    assert vm.village_help(village).strip()
 
 
-def test_the_walls_help_says_it_waits_for_a_builder():
-    assert "constructor" in vm.mode_help("walls") and "llenar" in vm.mode_help("walls")
+@pytest.mark.parametrize("upgrade", [k for k, _ in vm.UPGRADES])
+def test_every_upgrade_says_what_it_does(upgrade):
+    assert vm.upgrade_help(upgrade).strip()
 
 
-def test_an_unknown_mode_gets_the_plain_text_not_an_error():
-    assert vm.mode_help("zzz") == vm.mode_help("none")
+def test_a_builder_village_disables_upgrading():
+    assert "principal" in vm.village_help("builder").lower()
 
 
-def test_the_heroes_option_only_applies_to_the_cheapest_upgrade_mode():
-    assert [m for m, _ in vm.MODES if vm.hero_option_applies(m)] == ["busy"]
+@pytest.mark.parametrize("upgrade", ["cheapest", "expensive", "heroes"])
+def test_upgrading_help_explains_fallback_and_retry(upgrade):
+    help_text = vm.upgrade_help(upgrade).lower()
+    assert "deposit" in help_text and "5 minutos" in help_text and "cualquier" in help_text
+
+
+def test_unknown_selector_values_are_not_mapped_to_valid_options():
+    assert vm.village_from_label("???") is None
+    assert vm.upgrade_from_label("???") is None
+    assert vm.village_label("???") == vm.VILLAGES[0][1]
+    assert vm.upgrade_label("???") == vm.UPGRADES[0][1]
 
 
 @pytest.mark.parametrize("line,level", [

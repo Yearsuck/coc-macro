@@ -90,11 +90,11 @@
     ruleElixir: byId("rule-elixir"),
     rulePct: byId("rule-pct"),
     ruleTime: byId("rule-time"),
-    ruleMode: byId("rule-mode"),
-    modeHelp: byId("mode-help"),
+    ruleVillage: byId("rule-village"),
+    villageHelp: byId("village-help"),
+    ruleUpgrade: byId("rule-upgrade"),
+    upgradeHelp: byId("upgrade-help"),
     ruleStopFull: byId("rule-stop-full"),
-    heroOptionRow: byId("hero-option-row"),
-    ruleHeroes: byId("rule-heroes"),
     ruleDeployment: byId("rule-deployment"),
     rulesError: byId("rules-error"),
 
@@ -487,9 +487,9 @@
     dom.ruleElixir.disabled = locked;
     dom.rulePct.disabled = locked;
     dom.ruleTime.disabled = locked;
-    dom.ruleMode.disabled = locked;
+    dom.ruleVillage.disabled = locked;
+    dom.ruleUpgrade.disabled = locked || rules.village === "builder";
     dom.ruleStopFull.disabled = locked;
-    dom.ruleHeroes.disabled = locked;
     dom.ruleDeployment.disabled = locked;
 
     syncTextInput(dom.ruleGold, acc.index, rules.gold_min);
@@ -497,20 +497,29 @@
     syncTextInput(dom.rulePct, acc.index, rules.surrender_pct);
     syncTextInput(dom.ruleTime, acc.index, rules.surrender_time);
 
-    const modes = Array.isArray(acc.modes) ? acc.modes : [];
-    const modeOptions = modes.map(function (m) {
-      return { value: m.key, label: m.label };
+    const villages = Array.isArray(rules.villages) ? rules.villages : [];
+    const villageOptions = villages.map(function (village) {
+      return { value: village.key, label: village.label };
     });
-    syncSelectOptions(dom.ruleMode, modeOptions, rules.mode || "none");
+    syncSelectOptions(dom.ruleVillage, villageOptions, rules.village || "main");
+    const selectedVillage = villages.find(function (village) {
+      return village.key === (rules.village || "main");
+    });
+    dom.villageHelp.textContent = selectedVillage ? selectedVillage.help : "";
 
-    const selectedMode = modes.find(function (m) {
-      return m.key === (rules.mode || "none");
+    const upgrades = Array.isArray(rules.upgrades) ? rules.upgrades : [];
+    const upgradeOptions = upgrades.map(function (upgrade) {
+      return { value: upgrade.key, label: upgrade.label };
     });
-    dom.modeHelp.textContent = selectedMode ? selectedMode.help : "";
-    dom.heroOptionRow.hidden = !(selectedMode && selectedMode.hero_option_applies);
+    syncSelectOptions(dom.ruleUpgrade, upgradeOptions, rules.upgrade || "none");
+    const selectedUpgrade = upgrades.find(function (upgrade) {
+      return upgrade.key === (rules.upgrade || "none");
+    });
+    dom.upgradeHelp.textContent = rules.village === "builder"
+      ? (selectedVillage ? selectedVillage.help : "")
+      : (selectedUpgrade ? selectedUpgrade.help : "");
 
     dom.ruleStopFull.checked = Boolean(rules.stop_when_full);
-    dom.ruleHeroes.checked = Boolean(rules.prioritize_heroes);
 
     const recordings = Array.isArray(acc.recordings) ? acc.recordings : [];
     const recOptions = recordings.map(function (name) {
@@ -880,7 +889,8 @@
 
   function bindEvents() {
     trackSelectOpenState(dom.winSelect);
-    trackSelectOpenState(dom.ruleMode);
+    trackSelectOpenState(dom.ruleVillage);
+    trackSelectOpenState(dom.ruleUpgrade);
     trackSelectOpenState(dom.ruleDeployment);
 
     dom.btnDismissBanner.addEventListener("click", function () {
@@ -931,9 +941,9 @@
         elixir_min: dom.ruleElixir.value,
         surrender_pct: dom.rulePct.value,
         surrender_time: dom.ruleTime.value,
-        mode: dom.ruleMode.value,
+        village: dom.ruleVillage.value,
+        upgrade: dom.ruleUpgrade.value,
         stop_when_full: dom.ruleStopFull.checked,
-        prioritize_heroes: dom.ruleHeroes.checked,
         deployment: dom.ruleDeployment.value,
         auto_check_updates: dom.chkAutoUpdates.checked,
       };
@@ -1038,16 +1048,16 @@
       });
     });
 
-    dom.ruleMode.addEventListener("change", function () {
-      saveRulesPatch({ mode: dom.ruleMode.value }, null);
+    dom.ruleVillage.addEventListener("change", function () {
+      saveRulesPatch({ village: dom.ruleVillage.value }, null);
+    });
+
+    dom.ruleUpgrade.addEventListener("change", function () {
+      saveRulesPatch({ upgrade: dom.ruleUpgrade.value }, null);
     });
 
     dom.ruleStopFull.addEventListener("change", function () {
       saveRulesPatch({ stop_when_full: dom.ruleStopFull.checked }, null);
-    });
-
-    dom.ruleHeroes.addEventListener("change", function () {
-      saveRulesPatch({ prioritize_heroes: dom.ruleHeroes.checked }, null);
     });
 
     dom.ruleDeployment.addEventListener("change", function () {

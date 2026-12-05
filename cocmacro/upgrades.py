@@ -559,7 +559,7 @@ def _select_cheapest_wall(scr: Screen, cfg: Config, log, check, sleep) -> str:
 
 
 def _first_row_upgrade(scr: Screen, cfg: Config, tab, log, check, sleep, filters=None, clear=None,
-                       state=None) -> bool:
+                       state=None, skip_red_rows=False) -> bool:
     """On the open Construir menu: open the tab, apply its filters, press the first row and confirm the
     green button of the 'Mejorar tu ...' window. Never presses the grey hammer button, never a red price.
 
@@ -588,7 +588,11 @@ def _first_row_upgrade(scr: Screen, cfg: Config, tab, log, check, sleep, filters
                 if result == "unknown":
                     log(f"No pude comprobar el filtro {off} ({slot})")
             if not all(_select_filter(scr, off, on, check, sleep) for off, on in filters):
-                log(f"Filtros no activados ({slot})")
+                if state is not None and any(off == "filter_cost_max" for off, _on in filters):
+                    state["cost_max_unavailable"] = True
+                    log("No puedo seleccionar Coste maximo en el menu Construir")
+                else:
+                    log(f"Filtros no activados ({slot})")
                 return False
         finally:
             if popup_open:
@@ -607,7 +611,25 @@ def _first_row_upgrade(scr: Screen, cfg: Config, tab, log, check, sleep, filters
         if row is None:
             log(f"Solo hay mejoras que no quiero hacer ({slot})")
             return False
-    # Price of the first row, read BEFORE clicking: the click changes the screen
+    # Cost max is sorted descending: skip unaffordable rows until the first payable one.
+    if skip_red_rows:
+        candidate = row
+        while candidate[1] <= vision.ROW_Y_MAX:
+            if slot == "builders":
+                candidate = _allowed_row(scr, candidate, sleep)
+                if candidate is None:
+                    break
+            if not vision.cost_is_red(
+                    scr.grab(), (0.86, candidate[1] + 0.005, 0.995, candidate[1] + 0.055)):
+                row = candidate
+                break
+            candidate = (candidate[0], candidate[1] + ROW_PITCH)
+        else:
+            candidate = None
+        if candidate is None or candidate[1] > vision.ROW_Y_MAX:
+            log(f"No hay mejoras pagables ({slot})")
+            return False
+    # Price is read BEFORE clicking: the click changes the screen.
     if vision.cost_is_red(scr.grab(), (0.86, row[1] + 0.005, 0.995, row[1] + 0.055)):
         log(f"Primera mejora demasiado cara ({slot})")
         return False
@@ -636,7 +658,8 @@ def _first_row_upgrade(scr: Screen, cfg: Config, tab, log, check, sleep, filters
             sleep(CLICK_DELAY)
 
 
-def upgrade_busy(scr: Screen, cfg: Config, log, check, sleep, only=None, keep=None, heroes=False) -> bool:
+def upgrade_busy(scr: Screen, cfg: Config, log, check, sleep, only=None, keep=None,
+                 hero_only=False, expensive=False) -> bool:
     """Open Construir, and for every tab (builders, researchers, pets) with a free slot keep upgrading its
     cheapest filtered row until the tab's counter reaches 0 or the price cannot be paid. True if at least one
     upgrade was confirmed. Always leaves the menu closed.
@@ -644,8 +667,9 @@ def upgrade_busy(scr: Screen, cfg: Config, log, check, sleep, only=None, keep=No
     `only` restricts it to some tabs (slot names) and `keep` maps a slot to how many free slots to LEAVE: the
     walls mode keeps exactly one builder free for the walls, so it asks for only=("builders",), keep={"builders": 1}.
 
-    `heroes`: on the builders tab try the Heroe filter first (its first allowed row); when there is none or it
-    cannot be paid, fall back to the cheapest permanent upgrade as usual."""
+    `hero_only`: only try the Heroe filter on builders; no other upgrade is a fallback.
+    `expensive`: sort a tab by Coste max and start its first payable row, one upgrade per call: the first tab with a
+    free slot and something payable gets the loot."""
     keep = keep or {}
     check()
     scr.click(*cfg.buttons["build"])
@@ -660,24 +684,38 @@ def upgrade_busy(scr: Screen, cfg: Config, log, check, sleep, only=None, keep=No
         todo = [t for t in BUSY_TABS if (only is None or t[0] in only) and (free[t[0]] or 0) > keep.get(t[0], 0)]
         if not todo:
             log("Nada libre en el menu Construir")
-        hero_try = heroes            # one failed hero attempt (none to upgrade, too dear) ends the tries
+        if expensive:                # never on the pets tab: it has no sort, and a filter set there would stay
+            todo = [t for t in todo if t[0] != "pets"]
         for tab in todo:
             slot, _btn, count_region = tab[0], tab[1], tab[2]
             left, reserve = free[slot] or 0, keep.get(slot, 0)
             for _ in range(MAX_PER_TAB):
                 # drain the tab: the cheapest item again and again until its counter is 0 or it cannot be paid
                 hero_done, state = False, {}
-                if hero_try and slot == "builders":
+                if hero_only:
+                    if slot != "builders":
+                        break
                     hero_done = _first_row_upgrade(scr, cfg, tab, log, check, sleep, filters=HERO_FILTER,
                                                    clear=PLAIN_FILTERS + RESOURCE_FILTERS, state=state)
                     if not hero_done:
-                        hero_try = False
-                        if state.get("no_builder"):
-                            break                   # no free builder: the plain attempt would meet the same notice
+                        break
+                elif expensive:
+                    filters = (PLAIN_FILTERS[0], ("filter_cost_max", "filter_cost_max_on")) \
+                        if slot == "builders" else (("filter_cost_max", "filter_cost_max_on"),)
+                    clear = (HERO_FILTER + PLAIN_FILTERS[1:] + RESOURCE_FILTERS
+                             if slot == "builders" else (("filter_cost_min", "filter_cost_min_on"),))
+                    hero_done = _first_row_upgrade(scr, cfg, tab, log, check, sleep, filters=filters,
+                                                   clear=clear, state=state, skip_red_rows=True)
+                    if state.get("cost_max_unavailable"):
+                        return started
+                    if not hero_done:
+                        break
                 if not hero_done and not _first_row_upgrade(scr, cfg, tab, log, check, sleep):
                     break
                 started = True
-                log(f"Mejora lanzada ({slot}{', heroe' if hero_done else ''})")
+                log(f"Mejora lanzada ({slot}{', heroe' if hero_done and not expensive else ''})")
+                if expensive:
+                    return True
                 now = _free(scr.grab(), cfg, count_region)
                 if now is None:                       # blurry for a moment right after the confirm: look again
                     sleep(0.6)

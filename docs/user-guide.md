@@ -148,22 +148,27 @@ The bot monitors the battle and clicks `Rendirse` (Surrender) followed by `Vale`
 - **`o quedan menos de ...` (Time Remaining)**: Surrenders when the battle clock drops below this time limit (`surrender_time_s`, default `2:20` / 140 seconds). Enter in `m:ss` format (e.g. `2:20` or `1:30`). Set to `0:00` to disable the timer rule.
 - **Grace Period**: The timer rule is ignored during the first 20 battle polling cycles (~10 seconds) after deployment completes. This ensures background window processing cannot trigger an immediate surrender before troops engage.
 
-### Between-Attack Modes (`Entre ataques`)
+### Village and Upgrades (`Aldea`, `Entre ataques`)
 
-Select what the bot does in the village between attacks:
+Choose the village to attack and the upgrade strategy:
 
-| Mode Label | Setting | Description |
+| Selector | Option | Description |
 | :--- | :--- | :--- |
-| `Solo atacar` | `none` | Continuous attack loop. Attacks, returns to village, and immediately searches for the next target. |
-| `Mejorar muros` | `walls` | Wall upgrade mode. Attacks back to back until the gold **or** the elixir storage is full, then upgrades walls and goes back to attacking. Before each attack, if more than 1 builder is free, the surplus builders go to the cheapest permanent upgrades, keeping exactly 1 builder reserved for walls. When a storage is full and no builder is free, the bot waits, checking every few seconds, until one is. For the upgrade it picks the wall from the Construir list (the cheapest wall level first, any level and wherever the walls are in the village; the bot changes the list filters there and the other modes put them back), then opens the multi-wall panel, clicks `Añadir muro (+1)` until costs turn red, backs off 1 or 2 walls, and confirms the upgrade (`Mejorar muros`) for gold and elixir. |
-| `Mejorar lo mas barato` | `busy` | Upgrades cheapest items. Checks free builders, laboratory researchers, and pet house slots. Opens the `Construir` (Build) menu, applies filters (`Permanente` + `Coste mín.`), and continuously starts the lowest-cost available upgrades until slots reach 0 or resources are depleted. Excludes siege machines listed under heroes (`skip_arrojatroncos`, `skip_destructor`, `skip_tiradora`). Never spends gems. |
+| `Aldea` | `Principal` | Attacks and upgrades in the main village. |
+| `Aldea` | `Nocturna` | Only farms the Builder Base until its gold is full. Upgrade selection is disabled. |
+| `Aldea` | `Las dos` | Main village first; when nothing is left to do there, farms the Builder Base until its gold is full. |
+| `Entre ataques` | `Solo atacar` | Attacks continuously without upgrading. |
+| `Entre ataques` | `Mejorar muros` | Attacks until a storage is full, then upgrades walls, keeping one builder free for them. |
+| `Entre ataques` | `Mejorar lo mas barato` | Attacks until a storage is full, then starts the cheapest available upgrade. |
+| `Entre ataques` | `Mejorar lo mas caro` | Attacks until a storage is full, then starts the most expensive upgrade it can pay in the builders list, or in research if builders have none (not compared between lists). |
+| `Entre ataques` | `Mejorar heroes` | Attacks until a storage is full, then starts a hero upgrade. |
+
+With cheapest, most expensive or heroes: if nothing of that kind can be started, the bot starts any other upgrade, and if nothing at all can be started it checks again every 5 minutes.
 
 ### Additional Rule Options
 
 - **`Parar si los depositos estan llenos` (`stop_when_full`)**:
-  Monitors the visual fill level of your gold and elixir storage bars at the top right of the village screen. If both storages are full, attacks pause until resources are spent. A configured dark elixir bar is unknown rather than full when it cannot be read. In `busy` mode the bot uses free builders to spend resources before resuming attacks. In `walls` mode the option only adds a wait when **everything** is full and the walls could not be upgraded: the mode already stops attacking to upgrade walls as soon as the gold or the elixir storage is full, and it no longer runs the wall routine before every attack.
-- **`Heroes primero (modo Mejorar lo mas barato)` (`prioritize_heroes`)**:
-  Only shown in the `Mejorar lo mas barato` mode, the only one it affects. Under the `Entre ataques` selector a line says what the chosen mode does. In `busy` mode, the bot checks the `Heroe` (Hero) filter on the builders tab first. If a hero upgrade is affordable, it upgrades the hero before falling back to general buildings.
+  Monitors the visual fill level of your gold and elixir storage bars at the top right of the village screen. If both storages are full, attacks pause until resources are spent. A configured dark elixir bar is unknown rather than full when it cannot be read.
 - **`Solo simular (no pulsa nada)` (session only, not saved)**:
   Simulate-only mode. The bot captures the active screen, executes OCR on loot, damage, and clock readings, and logs whether it would attack or skip without sending any mouse clicks or keystrokes to the game.
 

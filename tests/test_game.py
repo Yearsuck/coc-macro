@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 import pytest
 
+from cocmacro import defaults
 from cocmacro.config import Config
 from cocmacro import config, game, templates, winctl
 from cocmacro.recorder import Recording
@@ -217,15 +218,27 @@ def test_upgrade_surplus_runs_the_busy_routine_for_builders_only_leaving_one(tmp
     assert seen == {"only": ("builders",), "keep": {"builders": 1}}
 
 
-def test_upgrade_busy_passes_the_hero_toggle_but_the_walls_surplus_does_not(tmp_path, monkeypatch):
+def test_upgrade_busy_does_not_read_or_pass_the_hero_toggle(tmp_path, monkeypatch):
     from cocmacro import upgrades
     g, _ = make(tmp_path, monkeypatch, "f004.png")
     calls = []
     monkeypatch.setattr(upgrades, "upgrade_busy", lambda *a, **kw: calls.append(kw) or True)
-    g.cfg.prioritize_heroes = True
     g.upgrade("busy", lambda s: None, lambda: None)
     g.upgrade("surplus", lambda s: None, lambda: None)
-    assert calls[0].get("heroes") is True and "heroes" not in calls[1]
+    assert calls == [{}, {"only": ("builders",), "keep": {"builders": 1}}]
+
+
+def test_upgrade_routes_heroes_and_expensive_modes(tmp_path, monkeypatch):
+    from cocmacro import upgrades
+    g, _ = make(tmp_path, monkeypatch, "f004.png")
+    calls = []
+    monkeypatch.setattr(upgrades, "upgrade_busy", lambda *a, **kw: calls.append(kw) or True)
+    assert g.upgrade("heroes", lambda s: None, lambda: None) is True
+    assert g.upgrade("expensive", lambda s: None, lambda: None) is True
+    assert calls == [
+        {"only": ("builders",), "hero_only": True},
+        {"expensive": True},
+    ]
 
 
 def test_inactivity_dialog_reflects_the_template(tmp_path, monkeypatch):
@@ -635,3 +648,27 @@ def test_the_automatic_deployment_reads_the_bar_instead_of_replaying(tmp_path, m
         g = game.RealGame(None, Config(), Recording(name, 1.78, []), threading.Event(), tmp_path)
         assert g.play_deployment() is True
     assert seen == ["auto", "replay"]
+
+
+@pytest.mark.parametrize("first, second, expected", [(123, 999, 123), (None, 456, 456), (None, None, None)])
+def test_loot_is_read_again_a_little_lower_only_when_the_first_read_fails(tmp_path, monkeypatch, first, second, expected):
+    cfg = Config(regions={"gold": (0.0, 0.10, 0.1, 0.13), "elixir": (0.0, 0.14, 0.1, 0.17)})
+    g = game.RealGame(None, cfg, Recording("d", 1.78, []), threading.Event(), tmp_path)
+    monkeypatch.setattr(game.frames, "grab", lambda win: np.zeros((729, 1296, 3), dtype=np.uint8))
+    monkeypatch.setattr(game.ocr, "read_number", lambda frame, r: first if r[1] in (0.10, 0.14) else second)
+    assert g.read_resources() == (expected, expected)
+
+
+def test_the_star_bonus_claim_window_is_closed_by_its_button(monkeypatch):
+    """Live 2026-12-05: 'Bonus estelar recibido' covered the village while the Batalla button still showed."""
+    button = cv2.imread(str(defaults.DIR / "star_claim.png"))
+    village = np.zeros((729, 1296, 3), dtype=np.uint8)
+    window = village.copy()
+    window[550:550 + button.shape[0], 614:614 + button.shape[1]] = button
+    shown, clicks = [window], []
+    monkeypatch.setattr(game.frames, "grab", lambda win: shown[0])
+    monkeypatch.setattr(winctl, "click", lambda win, x, y, **k: (clicks.append((x, y)), shown.__setitem__(0, village)))
+    monkeypatch.setattr(game.time, "sleep", lambda s: None)
+    g = game.RealGame(None, config.Config(), None, threading.Event(), defaults.DIR)
+    assert g.dismiss_popup() is True
+    assert clicks == [pytest.approx((0.519, 0.787), abs=0.02)]
