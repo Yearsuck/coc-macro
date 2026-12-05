@@ -195,13 +195,13 @@ class RealGame:
         """The star bonus once the day's stars are in (live 2026-11-27): a chest to tap ('Toca', a few taps, one
         rolling pin each) until it opens, then the reward with a green 'Continuar', then the village. Goes through
         all of it in one call (the screens come and go between the bot's own looks). True if it was on screen."""
-        if self._found(first, "star_chest") is None and self._found(first, "star_continue") is None:
+        if all(self._found(first, n) is None for n in ("star_claim", "star_chest", "star_continue")):
             return False
         for i in range(STAR_BONUS_STEPS):
             if self.stop.is_set():
                 break
             frame = frames.grab(self.win)
-            button = self._found(frame, "star_continue")
+            button = self._found(frame, "star_continue") or self._found(frame, "star_claim")   # free: to the treasury
             chest = None if button else self._found(frame, "star_chest")
             if button is None and chest is None:
                 break                                  # back in the village (or another screen): done
