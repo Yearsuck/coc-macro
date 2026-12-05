@@ -29,7 +29,7 @@ Comprehensive guide to setting up, configuring, and operating **CoC Macro** for 
 
 1. Start **Google Play Games for PC** and launch Clash of Clans.
 2. Launch `CoCMacro.exe` (or run `python -m cocmacro` from your Python virtual environment).
-   - To use the optional web interface from source, run `python -m cocmacro --web`. The standard Tk window remains the default when the flag is omitted.
+   - The web interface opens by default. The old window is still there with `--tk` (it also opens by itself if Microsoft Edge WebView2 is not installed).
 3. **Terms of Service Dialog**: On the very first run, an initial warning dialog appears:
    A dialog titled `Aviso` (Notice) warns that Supercell forbids macros, that the account can be banned, and that you use the app at your own risk. It also reminds you of the hotkeys: F8 stops everything, F9 ends a deployment recording.
    - Clicking **OK** accepts the notice and creates `data/accepted.flag`.

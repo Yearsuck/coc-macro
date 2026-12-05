@@ -236,14 +236,21 @@ def test_open_logs_folder_creates_and_opens_logs_dir(tmp_path):
     assert opened == [tmp_path / "logs"]
 
 
-def test_main_routes_web_flag_and_default(monkeypatch):
+@pytest.mark.parametrize("args, broken, opened", [([], False, ["web"]), (["--web"], False, ["web"]),
+                                                  (["--tk"], False, ["gui"]), ([], True, ["web", "gui"])])
+def test_main_opens_the_web_interface_unless_asked_or_broken(monkeypatch, tmp_path, args, broken, opened):
     calls = []
-    monkeypatch.setattr("cocmacro.webapp.main", lambda: calls.append("web"))
-    monkeypatch.setattr("cocmacro.gui.main", lambda: calls.append("gui"))
 
-    entry.main([])
-    entry.main(["--web"])
-    assert calls == ["gui", "web"]
+    def web():
+        calls.append("web")
+        if broken:
+            raise RuntimeError("no WebView2")
+
+    monkeypatch.setattr(entry.paths, "data_dir", lambda: tmp_path)
+    monkeypatch.setattr("cocmacro.webapp.main", web)
+    monkeypatch.setattr("cocmacro.gui.main", lambda: calls.append("gui"))
+    entry.main(args)
+    assert calls == opened and (tmp_path / "logs" / "account_0.log").exists() is broken
 
 
 def test_overlay_thread_runs_all_ops_on_own_thread_and_swallows_errors():
