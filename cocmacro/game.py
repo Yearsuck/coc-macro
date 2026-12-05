@@ -28,7 +28,8 @@ STAR_BONUS_STEPS = 12     # chest taps + 'Continuar' presses at most (live: 3-4 
 STAR_TAP_S, STAR_CONTINUE_S = 1.2, 2.0     # the chest shakes after a tap; the reward fades out after Continuar
 INACTIVITY_TEMPLATES = (("reload_inactive_title", 0.80), ("reload_inactive_body", 0.75))
 ARMY_WINDOW_CLOSE = (0.918, 0.137)
-LOOT_LOWER = 0.008        # during a loot bonus event the numbers are drawn this much lower (live: elixir cut in half)
+LOOT_LOWER = 0.008        # second try this much lower: in a loot bonus event the numbers are drawn lower (live: elixir
+                          # cut in half). Less than the gap between the gold and elixir boxes.
 
 
 GOLD_HUE, ELIXIR_HUE = (18, 40), (135, 175)   # OpenCV hue of the gold and elixir storage bars
