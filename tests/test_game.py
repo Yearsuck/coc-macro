@@ -647,3 +647,12 @@ def test_the_automatic_deployment_reads_the_bar_instead_of_replaying(tmp_path, m
         g = game.RealGame(None, Config(), Recording(name, 1.78, []), threading.Event(), tmp_path)
         assert g.play_deployment() is True
     assert seen == ["auto", "replay"]
+
+
+@pytest.mark.parametrize("first, second, expected", [(123, 999, 123), (None, 456, 456), (None, None, None)])
+def test_loot_is_read_again_a_little_lower_only_when_the_first_read_fails(tmp_path, monkeypatch, first, second, expected):
+    cfg = Config(regions={"gold": (0.0, 0.10, 0.1, 0.13), "elixir": (0.0, 0.14, 0.1, 0.17)})
+    g = game.RealGame(None, cfg, Recording("d", 1.78, []), threading.Event(), tmp_path)
+    monkeypatch.setattr(game.frames, "grab", lambda win: np.zeros((729, 1296, 3), dtype=np.uint8))
+    monkeypatch.setattr(game.ocr, "read_number", lambda frame, r: first if r[1] in (0.10, 0.14) else second)
+    assert g.read_resources() == (expected, expected)

@@ -28,6 +28,8 @@ STAR_BONUS_STEPS = 12     # chest taps + 'Continuar' presses at most (live: 3-4 
 STAR_TAP_S, STAR_CONTINUE_S = 1.2, 2.0     # the chest shakes after a tap; the reward fades out after Continuar
 INACTIVITY_TEMPLATES = (("reload_inactive_title", 0.80), ("reload_inactive_body", 0.75))
 ARMY_WINDOW_CLOSE = (0.918, 0.137)
+LOOT_LOWER = 0.008        # second try this much lower: in a loot bonus event the numbers are drawn lower (live: elixir
+                          # cut in half). Less than the gap between the gold and elixir boxes.
 
 
 GOLD_HUE, ELIXIR_HUE = (18, 40), (135, 175)   # OpenCV hue of the gold and elixir storage bars
@@ -299,8 +301,13 @@ class RealGame:
 
     def read_resources(self) -> tuple[int | None, int | None]:
         frame = frames.grab(self.win)
-        return (ocr.read_number(frame, self.cfg.regions["gold"]),
-                ocr.read_number(frame, self.cfg.regions["elixir"]))
+        return self._loot(frame, self.cfg.regions["gold"]), self._loot(frame, self.cfg.regions["elixir"])
+
+    def _loot(self, frame, region) -> int | None:
+        value = ocr.read_number(frame, region)
+        if value is None:
+            value = ocr.read_number(frame, (region[0], region[1] + LOOT_LOWER, region[2], region[3] + LOOT_LOWER))
+        return value
 
     def read_damage(self) -> int | None:
         return ocr.read_number(frames.grab(self.win), self.cfg.regions["damage"])
