@@ -15,8 +15,7 @@ def main(argv: list[str] | None = None) -> None:
             return
         except Exception:                 # no WebView2 on this PC, or pywebview missing: never leave it windowless
             # the packaged exe has no console: keep the reason in data/logs/account_0.log
-            runlog.write_log(paths.data_dir(), 0, "No se pudo abrir la interfaz web:
-" + traceback.format_exc())
+            runlog.write_log(paths.data_dir(), 0, "No se pudo abrir la interfaz web:" + chr(10) + traceback.format_exc())
     from cocmacro.gui import main as gui_main
 
     gui_main()
