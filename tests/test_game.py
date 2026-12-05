@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 import pytest
 
+from cocmacro import defaults
 from cocmacro.config import Config
 from cocmacro import config, game, templates, winctl
 from cocmacro.recorder import Recording
@@ -656,3 +657,18 @@ def test_loot_is_read_again_a_little_lower_only_when_the_first_read_fails(tmp_pa
     monkeypatch.setattr(game.frames, "grab", lambda win: np.zeros((729, 1296, 3), dtype=np.uint8))
     monkeypatch.setattr(game.ocr, "read_number", lambda frame, r: first if r[1] in (0.10, 0.14) else second)
     assert g.read_resources() == (expected, expected)
+
+
+def test_the_star_bonus_claim_window_is_closed_by_its_button(monkeypatch):
+    """Live 2026-12-05: 'Bonus estelar recibido' covered the village while the Batalla button still showed."""
+    button = cv2.imread(str(defaults.DIR / "star_claim.png"))
+    village = np.zeros((729, 1296, 3), dtype=np.uint8)
+    window = village.copy()
+    window[550:550 + button.shape[0], 614:614 + button.shape[1]] = button
+    shown, clicks = [window], []
+    monkeypatch.setattr(game.frames, "grab", lambda win: shown[0])
+    monkeypatch.setattr(winctl, "click", lambda win, x, y, **k: (clicks.append((x, y)), shown.__setitem__(0, village)))
+    monkeypatch.setattr(game.time, "sleep", lambda s: None)
+    g = game.RealGame(None, config.Config(), None, threading.Event(), defaults.DIR)
+    assert g.dismiss_popup() is True
+    assert clicks == [pytest.approx((0.519, 0.787), abs=0.02)]
