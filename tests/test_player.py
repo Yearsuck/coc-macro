@@ -210,3 +210,10 @@ def test_a_replay_is_dropped_once_the_battle_is_over(monkeypatch, answers, waite
     assert player.play(object(), _rec(), threading.Event(), sleep=lambda s: None,
                        post=lambda *a: posted.append(a), in_battle=lambda: next(battle)) is True
     assert posted == []
+
+
+@pytest.fixture(autouse=True)
+def no_real_game_windows(monkeypatch):
+    """The input channel looks for game windows: with two open on the machine these tests timed differently."""
+    from cocmacro import winctl
+    monkeypatch.setattr(winctl, "_game_hwnds", lambda: [])
