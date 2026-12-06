@@ -92,3 +92,16 @@ def test_the_cost_button_is_only_found_with_the_asked_resource_on_it(icon, resou
     assert (at is not None) is found
     if found:
         assert at == pytest.approx((0.5, 0.82), abs=0.02)
+
+
+def test_rows_are_looked_for_in_every_look_of_the_word():
+    """The word 'Muro' is drawn in two looks in the Builder Base list: a hit of either counts, top to bottom."""
+    from cocmacro import upgrades
+
+    class Scr:
+        hits = {"bb_wall_row_name": [(0.79, 0.45)], "wall_row_name": [(0.79, 0.31)]}
+
+        def find_all(self, name):
+            return self.hits[name]
+
+    assert upgrades._rows_of(Scr(), bb_walls.BUILDER_ROW) == [(0.79, 0.31), (0.79, 0.45)]

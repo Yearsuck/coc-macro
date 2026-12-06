@@ -436,7 +436,10 @@ def _rows_of(scr: Screen, template: str) -> list[tuple[float, float]]:
     """Every place of the list where `template` (a row's name) is seen, top to bottom. Screens that cannot give
     every hit (old ones, test doubles) give their best one."""
     finder = getattr(scr, "find_all", None)
-    hits = finder(template) if finder else [h for h in [scr.find(template)] if h is not None]
+    hits = []
+    for name in (template,) if isinstance(template, str) else template:     # one name, or the ways a village draws it
+        hits += finder(name) if finder else [h for h in [scr.find(name)] if h is not None]
+    hits.sort(key=lambda c: c[1])
     return [(x, y) for x, y in hits if vision.LIST_Y[0] <= y <= vision.ROW_Y_MAX and x >= LIST_NAME_X_MIN]
 
 
@@ -466,7 +469,7 @@ def _allowed_row(scr: Screen, first: tuple[float, float], sleep=lambda _s: None)
     return None
 
 
-def _find_wall_row(scr: Screen, check, sleep, template: str = WALL_ROW) -> tuple[float, float] | None:
+def _find_wall_row(scr: Screen, check, sleep, template: str | tuple[str, ...] = WALL_ROW) -> tuple[float, float] | None:
     """The topmost wall row of the open list, scrolling down until one shows or the list stops moving."""
     scroll = getattr(scr, "drag", None)
     area = (vision.LIST_X[0], vision.LIST_Y[0], vision.LIST_X[1], vision.LIST_Y[1])

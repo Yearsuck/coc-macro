@@ -35,10 +35,12 @@ POPUP_TRIES = 3
 MENU_TRIES = 3
 MAX_PASSES = 10                            # walls are upgraded one by one and cost no builder time: keep going while payable
 BAR_DELAY_S = 1.3                          # after pressing Mejorar: the window takes a moment to open
+MAX_ADDS = 60                              # presses of '+10' / '+1' in one batch
+MAX_REMOVES = 12                           # '-1' presses to get under the budget after a '+10'
 TAG_TOL = 0.02                             # the price tag sits this close to where the button's layout puts it
 SETTLE_S = 1.2                             # after a popup press: the popup and the list are still animating
 FILTER_STEPS = 10                          # clicks to bring the popup to the wanted state
-BUILDER_ROW = "bb_wall_row_name"
+BUILDER_ROW = ("bb_wall_row_name", "wall_row_name")      # the word is drawn in two looks depending on the row
 WINDOW = "bb_wall_window"
 
 
@@ -232,6 +234,120 @@ def _press_single(scr, cfg: Config, target: tuple[float, float], resource: str, 
     return "started"
 
 
+def _read_bar(scr, cfg: Config, sleep):
+    """(gold button x, 'Eliminar muro' x) of the multi-wall bar as drawn now, or None. Both are found by image: the
+    bar is centred, so its buttons move when '+10' comes or goes."""
+    row = cfg.regions["wall_cost_gold"]
+    coin = upgrades._bar_button(scr, upgrades.WALL_COINS, (row[1] + row[3]) / 2, sleep)
+    take = upgrades._bar_button(scr, upgrades.WALL_TAKE_ONE, cfg.buttons["wall_remove"][1], sleep)
+    if coin is None or take is None:
+        return None
+    return coin[0] - upgrades.COIN_DX, take[0]
+
+
+def _press_batch(scr, cfg: Config, target: tuple[float, float], resource: str, log, check, sleep) -> str:
+    """Press the Mejorar of the multi-wall bar and confirm the exact 'Mejorar muros' dialog. 'started', 'nothing'
+    or 'abort' (no free builder)."""
+    check()
+    scr.click(*target)
+    sleep(BAR_DELAY_S + 0.6)
+    if upgrades._dismiss_no_builder(scr, cfg, log, check, sleep):
+        return "abort"
+    pos = scr.find("confirm_upgrade") if scr.has("walls_dialog") else None
+    if pos is None:
+        log(f"No aparece el dialogo de mejora de muros ({resource}, aldea pequena)")
+        upgrades._reset_view(scr, cfg, check, sleep)
+        return "nothing"
+    check()
+    scr.click(*pos)
+    sleep(upgrades.CLICK_DELAY + 0.8)
+    if upgrades._dismiss_no_builder(scr, cfg, log, check, sleep):
+        return "abort"
+    upgrades._reset_view(scr, cfg, check, sleep)
+    return "started"
+
+
+def _batch(scr, cfg: Config, resource: str, log, check, sleep) -> str:
+    """With a wall selected (single bar): open the multi-wall bar, add walls ('+10' first, then '+1') until the price
+    of `resource` turns red or stops growing, take one off if it is red, and confirm. 'started', 'nothing' (the view
+    is reset) or 'abort' (no free builder)."""
+    pitch, y = upgrades.WALL_BAR_PITCH, cfg.buttons["wall_more"][1]
+    shift = upgrades._wall_bar_shift(scr, cfg, sleep)
+    check()
+    scr.click(cfg.buttons["wall_more"][0] + shift, y)
+    sleep(BAR_DELAY_S)
+    bar = _read_bar(scr, cfg, sleep)
+    if bar is None:
+        log("No reconozco la barra de varios muros (aldea pequena)")
+        upgrades._reset_view(scr, cfg, check, sleep)
+        return "nothing"
+    gold_x, _take = bar
+    res_x = gold_x + (pitch if resource == "elixir" else 0)
+    if resource == "elixir":
+        drop = upgrades._bar_button(scr, upgrades.WALL_DROPS, cfg.regions["wall_cost_gold"][1] + 0.015, sleep)
+        if drop is None or abs(drop[0] - upgrades.COIN_DX - res_x) > TAG_TOL:
+            log("Este muro no se mejora con elixir (aldea pequena)")
+            upgrades._reset_view(scr, cfg, check, sleep)
+            return "nothing"
+    row = cfg.regions["wall_cost_gold"]
+    dx = res_x - cfg.buttons["wall_up_gold"][0]
+    price = (row[0] + dx + 0.008, row[1], row[2] + dx - 0.008, row[3])
+    before, unchanged = vision.region_crop(scr.grab(), price), 0
+    for _ in range(MAX_ADDS):
+        bar = _read_bar(scr, cfg, sleep)
+        if bar is None:
+            log("Pierdo la barra de varios muros (aldea pequena)")
+            upgrades._reset_view(scr, cfg, check, sleep)
+            return "nothing"
+        gold_x, take_x = bar
+        res_x = gold_x + (pitch if resource == "elixir" else 0)
+        has_ten = round((gold_x - take_x) / pitch) - 1 >= 2
+        check()
+        scr.click(gold_x - pitch * (2 if has_ten else 1), y)
+        sleep(upgrades.CLICK_DELAY + 0.3)
+        frame = scr.grab()
+        if vision.cost_is_red(frame, price):
+            break
+        now = vision.region_crop(frame, price)
+        still = now is not None and before is not None and not vision.region_changed(before, now)
+        unchanged, before = (unchanged + 1 if still else 0), now
+        if unchanged >= upgrades.CAP_UNCHANGED:
+            if has_ten:
+                unchanged = 0
+                scr.click(gold_x - pitch, y)       # '+10' cannot grow any more: one at a time from here
+                sleep(upgrades.CLICK_DELAY + 0.3)
+                if vision.cost_is_red(scr.grab(), price):
+                    break
+                has_ten = False
+                continue
+            break
+    for _ in range(MAX_REMOVES):                   # take walls off until the price is payable
+        if not vision.cost_is_red(scr.grab(), price):
+            break
+        bar = _read_bar(scr, cfg, sleep)
+        if bar is None:
+            upgrades._reset_view(scr, cfg, check, sleep)
+            return "nothing"
+        check()
+        scr.click(bar[1], y)
+        sleep(upgrades.CLICK_DELAY + 0.3)
+    else:
+        log(f"El precio de {resource} sigue rojo (aldea pequena)")
+        upgrades._reset_view(scr, cfg, check, sleep)
+        return "nothing"
+    bar = _read_bar(scr, cfg, sleep)
+    if bar is None:
+        upgrades._reset_view(scr, cfg, check, sleep)
+        return "nothing"
+    res_x = bar[0] + (pitch if resource == "elixir" else 0)
+    item = vision.item_button_span(scr.grab())
+    if item is not None and item[0] - upgrades.ITEM_MARGIN <= res_x <= item[1] + upgrades.ITEM_MARGIN:
+        log(f"El clic de {resource} caeria sobre el boton de mejorar con objeto: no pulso nada")
+        upgrades._reset_view(scr, cfg, check, sleep)
+        return "nothing"
+    return _press_batch(scr, cfg, (res_x, cfg.buttons["wall_up_gold"][1]), resource, log, check, sleep)
+
+
 def _upgrade_single(scr, cfg: Config, resource: str, log, check, sleep) -> str:
     """With ONE wall selected (its own bar, menu closed): press the Mejorar of `resource` and confirm. The game only
     lets 'Anadir muro' pick walls next to the selected one, so a scattered wall cannot always be batched (live
@@ -285,7 +401,11 @@ def upgrade_walls(scr, cfg: Config, log, check, sleep) -> bool:
                 continue
             if chosen != "selected":
                 break
-            outcome = _upgrade_single(scr, cfg, resource, log, check, sleep)
+            outcome = _batch(scr, cfg, resource, log, check, sleep)
+            if outcome == "nothing":              # no batch possible (lone wall, bar not read): this wall alone
+                if _select_cheapest_wall(scr, cfg, resource, log, check, sleep) != "selected":
+                    break
+                outcome = _upgrade_single(scr, cfg, resource, log, check, sleep)
             if outcome == "abort":
                 return started
             if outcome != "started":
