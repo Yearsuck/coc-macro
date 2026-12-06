@@ -189,10 +189,10 @@ def _open_list(scr, cfg: Config, resource: str | None, log, check, sleep) -> boo
 def _select_cheapest_wall(scr, cfg: Config, resource: str, log, check, sleep) -> str:
     """'selected' (wall bar on screen, menu closed), 'none' (no wall row for `resource`), 'failed' (menu or filters
     would not work: nothing was tapped) or 'lost' (a row was tapped and no wall bar showed). Menu left closed."""
-    opened = False
+    opened = True                           # a stop inside _open_list must still leave the menu closed
     try:
-        opened = _open_list(scr, cfg, resource, log, check, sleep)
-        if not opened:
+        if not _open_list(scr, cfg, resource, log, check, sleep):
+            opened = False
             return "failed"
         row = upgrades._find_wall_row(scr, check, sleep, BUILDER_ROW)
         if row is None:
@@ -306,7 +306,7 @@ def _batch(scr, cfg: Config, resource: str, log, check, sleep) -> str:
         return (x0 + dx + 0.008, y0, x1 + dx - 0.008, y1)
 
     price = price_at(res_x)
-    before, unchanged = vision.region_crop(scr.grab(), price), 0
+    before, unchanged, ten_ok = vision.region_crop(scr.grab(), price), 0, True
     for _ in range(MAX_ADDS):
         bar = _read_bar(scr, cfg, sleep)
         if bar is None:
@@ -316,7 +316,7 @@ def _batch(scr, cfg: Config, resource: str, log, check, sleep) -> str:
         gold_x, take_x = bar
         res_x = gold_x + (pitch if resource == "elixir" else 0)
         price = price_at(res_x)
-        has_ten = round((gold_x - take_x) / pitch) - 1 >= 2
+        has_ten = ten_ok and round((gold_x - take_x) / pitch) - 1 >= 2
         check()
         scr.click(gold_x - pitch * (2 if has_ten else 1), y)
         sleep(upgrades.CLICK_DELAY + 0.3)
@@ -330,13 +330,8 @@ def _batch(scr, cfg: Config, resource: str, log, check, sleep) -> str:
         still = now is not None and before is not None and not vision.region_changed(before, now)
         unchanged, before = (unchanged + 1 if still else 0), now
         if unchanged >= upgrades.CAP_UNCHANGED:
-            if has_ten:
-                unchanged = 0
-                scr.click(gold_x - pitch, y)       # '+10' cannot grow any more: one at a time from here
-                sleep(upgrades.CLICK_DELAY + 0.3)
-                if vision.cost_is_red(scr.grab(), price):
-                    break
-                has_ten = False
+            if has_ten and ten_ok:
+                unchanged, ten_ok = 0, False       # '+10' cannot grow any more: one at a time from here
                 continue
             break
     for _ in range(MAX_REMOVES):                   # take walls off until the price is payable
@@ -420,9 +415,9 @@ def upgrade_surplus(scr, cfg: Config, log, check, sleep) -> bool:
     free = free_builders(scr, cfg)
     if free is None or free < 2:
         return False
-    if not _open_list(scr, cfg, None, log, check, sleep):
-        return False
     try:
+        if not _open_list(scr, cfg, None, log, check, sleep):
+            return False
         row = vision.first_upgrade_row(scr.grab())
         if row is None:
             sleep(0.8)
@@ -437,6 +432,8 @@ def upgrade_surplus(scr, cfg: Config, log, check, sleep) -> bool:
         check()
         scr.click(*row)
         sleep(upgrades.CLICK_DELAY + 0.8)
+        if upgrades._dismiss_no_builder(scr, cfg, log, check, sleep):
+            return False
         frame = scr.grab()
         button = cost_button(frame, "gold") or cost_button(frame, "elixir")
         if button is None:
