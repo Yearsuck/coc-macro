@@ -16,7 +16,8 @@ PANEL_WAIT_S = 8         # 'Empezar ataque' after Batalla
 SEARCH_WAIT_S = 40       # an opponent after Buscar
 BATTLE_WAIT_S = 480      # two stages, each with a 60 s countdown and 3 min of fight
 PLATEAU_S = 30           # seconds without the damage rising, once everything is dropped, before the battle is ended early
-END_DIALOG_WAIT_S = 3
+END_DIALOG_WAIT_S = 5
+QUIET_POLLS = 2          # polls in a row without waiting cards that make a pause (stage 2 comes after one)
 END_BATTLE = (0.059, 0.742)   # 'Terminar batalla', bottom left
 ABILITY_S = 20           # how often the hero card is pressed again (its ability)
 DROP_TRIES = 4           # drop points tried for one card before moving on to the next
@@ -212,7 +213,7 @@ def attack(scr, cfg: Config, log, check, sleep) -> bool:
     scr.zoom_out()                       # like the main village: the drop points are only fixed with the camera all the way out
     sleep(POLL_S)
     turn, since_ability, last_damage, still_s = 0, 0.0, None, 0.0
-    deployed = quiet = False
+    deployed, quiet, empty_polls = False, False, 0
     for _ in range(int(BATTLE_WAIT_S / POLL_S)):
         check()
         back = _result_button(scr)
@@ -233,16 +234,17 @@ def attack(scr, cfg: Config, log, check, sleep) -> bool:
                 sleep(POLL_S)
                 quiet = False
             turn = _deploy(scr, slots, turn, check, sleep)
-            deployed, since_ability, still_s = True, 0.0, 0.0
+            deployed, empty_polls, since_ability, still_s = True, 0, 0.0, 0.0
         else:
-            quiet = quiet or deployed
+            empty_polls = empty_polls + 1 if deployed else 0
+            quiet = quiet or empty_polls >= QUIET_POLLS      # one blue-card misread does not make a pause
             if since_ability >= ABILITY_S and _fighting(scr):
                 check()
                 scr.click(CARD_X[0], CARD_Y)
                 since_ability = 0.0
         if not slots and "damage" in cfg.regions and _fighting(scr):
             damage = ocr.read_number(frame, cfg.regions["damage"])
-            if damage is not None and damage == last_damage:
+            if damage is not None and 0 < damage != 100 and damage == last_damage:   # 100: stage 1 won, stage 2 is coming
                 still_s += POLL_S
             else:
                 last_damage, still_s = damage, 0.0
@@ -252,10 +254,13 @@ def attack(scr, cfg: Config, log, check, sleep) -> bool:
                 scr.click(*END_BATTLE)
                 still_s = 0.0
                 if _wait(scr, "bb_end_title", END_DIALOG_WAIT_S, check, sleep):      # '¿seguro que quieres terminar?'
-                    ok = scr.find("bb_end_ok")
-                    if ok is not None:
-                        check()
-                        scr.click(*ok)
+                    for _try in range(3):
+                        ok = scr.find("bb_end_ok")
+                        if ok is not None:
+                            check()
+                            scr.click(*ok)
+                            break
+                        sleep(POLL_S)
         sleep(POLL_S)
         since_ability += POLL_S
     log("La batalla de la aldea pequena no termina")

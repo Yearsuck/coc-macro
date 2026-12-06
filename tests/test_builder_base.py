@@ -134,7 +134,7 @@ def test_stage_two_zooms_out_again_before_dropping_its_cards():
         def has(self, name):
             if name == "bb_attacker" and self.at == "battle" and not self.pending and not getattr(self, "stage2", False):
                 self.quiet_polls = getattr(self, "quiet_polls", 0) + 1
-                if self.quiet_polls == 3:                  # stage 1 is over: two more cards turn blue
+                if self.quiet_polls == 14:                 # stage 1 is over: two more cards turn blue
                     self.stage2, self.pending = True, {7, 8}
             return super().has(name)
 
