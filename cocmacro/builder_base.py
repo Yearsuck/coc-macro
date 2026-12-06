@@ -198,7 +198,11 @@ def attack(scr, cfg: Config, log, check, sleep) -> bool:
     """One attack from the Builder Base village and back to it."""
     _close_popups(scr, check, sleep)     # a star bonus or cart window left over would swallow the press
     for _try in range(PANEL_TRIES):      # a press right after the last result is sometimes lost: press again
-        _wait(scr, "bb_home", PANEL_WAIT_S, check, sleep)
+        if scr.has("bb_search"):         # the panel came up late: never press Batalla over it
+            break
+        if not _wait(scr, "bb_home", PANEL_WAIT_S, check, sleep):
+            log("No veo la aldea pequena para empezar el ataque")
+            return False
         check()
         scr.click(*cfg.buttons["battle"])
         if _wait(scr, "bb_search", PANEL_WAIT_S, check, sleep):
