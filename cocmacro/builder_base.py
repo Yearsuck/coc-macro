@@ -12,6 +12,7 @@ from cocmacro.config import Config
 VISIT_ATTACKS = 5        # attacks before sailing back to look at the main village builders
 POLL_S = 1.0
 SAIL_WAIT_S = 20         # the trip takes 5-8 s
+PANEL_TRIES = 2          # presses of Batalla before giving up on the attack panel
 PANEL_WAIT_S = 8         # 'Empezar ataque' after Batalla
 SEARCH_WAIT_S = 40       # an opponent after Buscar
 BATTLE_WAIT_S = 480      # two stages, each with a 60 s countdown and 3 min of fight
@@ -195,9 +196,14 @@ def _deploy(scr, slots: list[int], turn: int, check, sleep) -> int:
 
 def attack(scr, cfg: Config, log, check, sleep) -> bool:
     """One attack from the Builder Base village and back to it."""
-    check()
-    scr.click(*cfg.buttons["battle"])
-    if not _wait(scr, "bb_search", PANEL_WAIT_S, check, sleep):
+    _close_popups(scr, check, sleep)     # a star bonus or cart window left over would swallow the press
+    for _try in range(PANEL_TRIES):      # a press right after the last result is sometimes lost: press again
+        _wait(scr, "bb_home", PANEL_WAIT_S, check, sleep)
+        check()
+        scr.click(*cfg.buttons["battle"])
+        if _wait(scr, "bb_search", PANEL_WAIT_S, check, sleep):
+            break
+    else:
         log("No se abre el menu de ataque de la aldea pequena")
         return False
     search = scr.find("bb_search")
