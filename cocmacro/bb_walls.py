@@ -103,7 +103,7 @@ def selected_buttons(frame: np.ndarray) -> set[str]:
     return found
 
 
-def wanted_state(selected: set[str], resource: str) -> str | None:
+def wanted_state(selected: set[str], resource: str | None) -> str | None:
     """The next button to press to reach 'no type, cheapest first, only `resource`', or None when it is reached."""
     for name in TYPE_BUTTONS:
         if name in selected:
@@ -113,12 +113,12 @@ def wanted_state(selected: set[str], resource: str) -> str | None:
     for other in RESOURCES:
         if other != resource and other in selected:
             return other
-    if resource not in selected:
+    if resource is not None and resource not in selected:
         return resource
     return None
 
 
-def _set_filters(scr, cfg: Config, resource: str, log, check, sleep) -> bool:
+def _set_filters(scr, cfg: Config, resource: str | None, log, check, sleep) -> bool:
     """On the open Construir menu: no type filter, 'Coste min.' and only `resource`: the walls lead the list. The
     game closes the popup after some presses, so it is looked at again before every click. The popup is left closed."""
     for _ in range(FILTER_STEPS):
@@ -164,25 +164,35 @@ def free_builders(scr, cfg: Config) -> int | None:
     return upgrades._free(scr.grab(), cfg, "free_builders")
 
 
+def _open_list(scr, cfg: Config, resource: str | None, log, check, sleep) -> bool:
+    """Open the Construir menu on the builders tab with no type filter, 'Coste min.' and only `resource` (None: no
+    resource filter). True leaves the menu OPEN. False: it would not open or the filters would not set, and the menu
+    is closed again."""
+    for _try in range(MENU_TRIES):                      # a press right after another one is sometimes lost
+        check()
+        scr.click(*cfg.buttons["build"])
+        sleep(upgrades.CLICK_DELAY + 0.6)
+        if upgrades._menu_opened(scr, sleep, tries=3):
+            break
+    else:
+        log("El menu Construir no se abrio: no pulso nada")
+        return False
+    check()
+    scr.click(*cfg.buttons["tab_builders"])            # the game remembers the last tab, which may be the lab's
+    sleep(upgrades.CLICK_DELAY + 0.4)
+    if not _set_filters(scr, cfg, resource, log, check, sleep):
+        _close_menu(scr, cfg, check, sleep)
+        return False
+    return True
+
+
 def _select_cheapest_wall(scr, cfg: Config, resource: str, log, check, sleep) -> str:
     """'selected' (wall bar on screen, menu closed), 'none' (no wall row for `resource`), 'failed' (menu or filters
     would not work: nothing was tapped) or 'lost' (a row was tapped and no wall bar showed). Menu left closed."""
     opened = False
     try:
-        for _try in range(MENU_TRIES):                  # a press right after another one is sometimes lost
-            check()
-            scr.click(*cfg.buttons["build"])
-            sleep(upgrades.CLICK_DELAY + 0.6)
-            if upgrades._menu_opened(scr, sleep, tries=3):
-                break
-        else:
-            log("El menu Construir no se abrio: no pulso nada")
-            return "failed"
-        opened = True
-        check()
-        scr.click(*cfg.buttons["tab_builders"])        # the game remembers the last tab, which may be the lab's
-        sleep(upgrades.CLICK_DELAY + 0.4)
-        if not _set_filters(scr, cfg, resource, log, check, sleep):
+        opened = _open_list(scr, cfg, resource, log, check, sleep)
+        if not opened:
             return "failed"
         row = upgrades._find_wall_row(scr, check, sleep, BUILDER_ROW)
         if row is None:
@@ -393,6 +403,54 @@ def _upgrade_single(scr, cfg: Config, resource: str, log, check, sleep) -> str:
         upgrades._reset_view(scr, cfg, check, sleep)
         return "nothing"
     return _press_single(scr, cfg, (target_x, cfg.buttons["wall_up_gold"][1]), resource, log, check, sleep)
+
+
+def _close_window_and_menu(scr, cfg: Config, check, sleep) -> None:
+    """Leave an upgrade window still open (refused or not confirmed) by its X, then the Construir menu."""
+    if scr.has("upgrade_window") or scr.has(WINDOW):
+        check()
+        scr.click(*cfg.buttons["upgrade_window_close"])
+        sleep(upgrades.CLICK_DELAY + 0.4)
+    _close_menu(scr, cfg, check, sleep)
+
+
+def upgrade_surplus(scr, cfg: Config, log, check, sleep) -> bool:
+    """With more than one free builder, start the cheapest non-wall upgrade the list offers, leaving one builder (like
+    the main village's surplus). True if an upgrade was confirmed. Only called with the Builder Base on screen."""
+    free = free_builders(scr, cfg)
+    if free is None or free < 2:
+        return False
+    if not _open_list(scr, cfg, None, log, check, sleep):
+        return False
+    try:
+        row = vision.first_upgrade_row(scr.grab())
+        if row is None:
+            sleep(0.8)
+            row = vision.first_upgrade_row(scr.grab())
+        row = upgrades._allowed_row(scr, row, sleep) if row is not None else None
+        if row is None:
+            log("No hay mejoras que hacer en la aldea pequena")
+            return False
+        if vision.cost_is_red(scr.grab(), (0.86, row[1] + 0.005, 0.995, row[1] + 0.055)):
+            log("La mejora mas barata de la aldea pequena no se puede pagar")
+            return False
+        check()
+        scr.click(*row)
+        sleep(upgrades.CLICK_DELAY + 0.8)
+        frame = scr.grab()
+        button = cost_button(frame, "gold") or cost_button(frame, "elixir")
+        if button is None:
+            log("No aparece la ventana de mejora de la aldea pequena")
+            return False
+        check()
+        scr.click(*button)
+        sleep(upgrades.CLICK_DELAY + 0.8)
+        if upgrades._dismiss_no_builder(scr, cfg, log, check, sleep):
+            return False
+        log("Mejora puesta en la aldea pequena")
+        return True
+    finally:
+        _close_window_and_menu(scr, cfg, check, sleep)
 
 
 def upgrade_walls(scr, cfg: Config, log, check, sleep) -> bool:

@@ -105,3 +105,15 @@ def test_rows_are_looked_for_in_every_look_of_the_word():
             return self.hits[name]
 
     assert upgrades._rows_of(Scr(), bb_walls.BUILDER_ROW) == [(0.79, 0.31), (0.79, 0.45)]
+
+
+@pytest.mark.parametrize("free", [None, 0, 1])
+def test_the_spare_builder_upgrade_needs_more_than_one_free_builder(monkeypatch, free):
+    """Like the main village: one builder is always left; nothing is touched without a spare one."""
+    monkeypatch.setattr(bb_walls, "free_builders", lambda scr, cfg: free)
+
+    class Scr:
+        def click(self, *_):
+            raise AssertionError("nothing may be pressed")
+
+    assert bb_walls.upgrade_surplus(Scr(), Config(), lambda m: None, lambda: None, lambda s: None) is False

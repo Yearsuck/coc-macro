@@ -116,12 +116,10 @@ def test_a_visit_ends_without_attacking_when_the_gold_is_full():
     assert _farm(world, full=lambda: True) == "full" and world.attacks == 0 and world.at == "main"
 
 
-@pytest.mark.parametrize("storage_full, calls", [(True, 2), (False, 0)])
-def test_walls_are_only_spent_while_a_storage_is_full(storage_full, calls):
-    """Like the main village: before the attacks and before the cart, and only for a full storage."""
+def test_spend_runs_before_the_attacks_and_before_the_cart():
     spent = []
-    _farm(World(), spend=lambda: spent.append(1), any_full=lambda: storage_full)
-    assert len(spent) == calls
+    _farm(World(), spend=lambda: spent.append(1))
+    assert len(spent) == 2
 
 
 def test_a_boat_under_the_resource_bars_is_not_pressed():

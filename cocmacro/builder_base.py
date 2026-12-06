@@ -204,6 +204,9 @@ def attack(scr, cfg: Config, log, check, sleep) -> bool:
         log("No aparece rival en la aldea pequena")
         return False
     sleep(2 * POLL_S)
+    check()
+    scr.zoom_out()                       # like the main village: the drop points are only fixed with the camera all the way out
+    sleep(POLL_S)
     turn, since_ability = 0, 0.0
     for _ in range(int(BATTLE_WAIT_S / POLL_S)):
         check()
@@ -251,18 +254,18 @@ def _collect_cart(scr, log, check, sleep) -> None:
     log("Carro de elixir revisado")
 
 
-def farm(scr, cfg: Config, gold_full, log, check, sleep, spend=None, any_full=None) -> str:
+def farm(scr, cfg: Config, gold_full, log, check, sleep, spend=None) -> str:
     """One visit: from the main village to the Builder Base, up to VISIT_ATTACKS attacks, the cart, and back.
     'full' (the Builder Base gold storage is full: no reason to come again), 'ok' (more to farm later) or 'failed'.
-    `gold_full()` reads the storage bar of whatever village is on screen. `spend()`, if given, upgrades walls, only while
-    `any_full()` says a storage is full (as in the main village), before the attacks and again before the cart."""
+    `gold_full()` reads the storage bar of whatever village is on screen. `spend()`, if given, spends on upgrades (the caller
+    decides what: surplus builders, walls for a full storage), before the attacks and again before the cart."""
     if not _sail(scr, "bb_home", PAN_MAIN, log, check, sleep):
         return "failed"
     log("En la aldea pequena")
     result = "ok"
     _close_popups(scr, check, sleep)
-    if spend is not None and scr.has("bb_home") and (any_full is None or any_full()):
-        spend()                                 # like the main village: walls are for a full storage
+    if spend is not None and scr.has("bb_home"):
+        spend()
     for done in range(VISIT_ATTACKS):
         if sum(gold_full() is True for _ in range(3)) >= 2:
             log("Oro de la aldea pequena lleno")
@@ -273,7 +276,7 @@ def farm(scr, cfg: Config, gold_full, log, check, sleep, spend=None, any_full=No
             break
         log(f"Ataque {done + 1} en la aldea pequena completado")
     if scr.has("bb_home"):
-        if spend is not None and result != "failed" and (any_full is None or any_full()):
+        if spend is not None and result != "failed":
             spend()
         _collect_cart(scr, log, check, sleep)
         if not _sail(scr, "battle", PAN_BB, log, check, sleep):

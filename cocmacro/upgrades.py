@@ -447,7 +447,7 @@ def _name_is_blocked(scr: Screen, name_y: float) -> bool:
     if any((pos := scr.find(n)) is not None and abs(pos[1] - name_y) < 0.03 for n in NEVER_UPGRADE):
         return True
     # Walls are instant and belong to the wall routine: tapping their row selects a wall and opens no window
-    return any(abs(y - name_y) < 0.03 for _x, y in _rows_of(scr, WALL_ROW))
+    return any(abs(y - name_y) < 0.03 for _x, y in _rows_of(scr, (WALL_ROW, "bb_wall_row_name")))
 
 
 def _allowed_row(scr: Screen, first: tuple[float, float], sleep=lambda _s: None) -> tuple[float, float] | None:
