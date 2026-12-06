@@ -34,6 +34,9 @@ DROP_X_TOL = 0.015        # the elixir drop sits one button right of the gold co
 WALL_BAR_LOOKS = 3        # looks at the screen to measure the bar before giving up and trusting the calibration
 # 'Eliminar muro' is red while there is no wall to take off and white once two or more are marked. A small game window
 # draws the label differently once upscaled (client 951x535: 0.58-0.75 on the large-window crops, 0.94-0.97 on its own).
+# The Builder Base draws the price coin and drop a little differently (0.71 against the main village's image).
+WALL_COINS = ("wall_coin", "bb_wall_coin")
+WALL_DROPS = ("wall_drop", "bb_wall_drop")
 WALL_TAKE_ONE = ("wall_take_one", "wall_take_one_on", "wall_take_one_small", "wall_take_one_on_small")
 ITEM_MARGIN = 0.012       # a click this close to the blue item button counts as on it (the gap between buttons is 0.007)
 
@@ -463,13 +466,13 @@ def _allowed_row(scr: Screen, first: tuple[float, float], sleep=lambda _s: None)
     return None
 
 
-def _find_wall_row(scr: Screen, check, sleep) -> tuple[float, float] | None:
+def _find_wall_row(scr: Screen, check, sleep, template: str = WALL_ROW) -> tuple[float, float] | None:
     """The topmost wall row of the open list, scrolling down until one shows or the list stops moving."""
     scroll = getattr(scr, "drag", None)
     area = (vision.LIST_X[0], vision.LIST_Y[0], vision.LIST_X[1], vision.LIST_Y[1])
     for scrolls in range(MAX_WALL_SCROLLS + 1):
         check()
-        rows = _rows_of(scr, WALL_ROW)
+        rows = _rows_of(scr, template)
         if rows:
             return rows[0]
         if scroll is None or scrolls == MAX_WALL_SCROLLS:

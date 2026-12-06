@@ -1161,6 +1161,32 @@ def test_night_mode_only_visits_the_builder_base_and_stops_when_done(results, vi
     assert last in logs[-1]
 
 
+def test_night_walls_wait_for_a_builder_when_the_gold_is_full_instead_of_stopping():
+    """Night village + walls: full gold is spent on walls, so a full storage waits and visits again."""
+    g = BoatGame(["full", "full", "ok"])
+    stop, waits = threading.Event(), []
+
+    def sleep(_s):
+        waits.append(1)
+        if g.visits >= 3:
+            stop.set()
+
+    bot = Bot(g, config.Config(village="builder", upgrade="walls"), lambda m: None, stop, sleep=sleep)
+    bot.run()
+    assert g.visits == 3 and waits
+
+
+def test_night_walls_only_wait_after_a_visit_that_found_the_gold_full():
+    """A failed visit after a full one must not repeat the wait (the flag is per visit)."""
+    g = BoatGame(["full", "failed", "ok"])
+    stop, waits = threading.Event(), []
+    bot = Bot(g, config.Config(village="builder", upgrade="walls"), lambda m: None, stop,
+              sleep=lambda s: stop.set() if g.visits >= 3 else None)
+    bot._wait_to_check_again = lambda: waits.append(g.visits)
+    bot.run()
+    assert waits == [1]
+
+
 def test_night_mode_simulation_stops_without_visiting():
     g = BoatGame(["ok"])
     bot = Bot(g, config.Config(village="builder"), lambda m: None, threading.Event(), sleep=lambda s: None, dry_run=True)

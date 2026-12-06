@@ -251,15 +251,18 @@ def _collect_cart(scr, log, check, sleep) -> None:
     log("Carro de elixir revisado")
 
 
-def farm(scr, cfg: Config, gold_full, log, check, sleep) -> str:
+def farm(scr, cfg: Config, gold_full, log, check, sleep, spend=None) -> str:
     """One visit: from the main village to the Builder Base, up to VISIT_ATTACKS attacks, the cart, and back.
     'full' (the Builder Base gold storage is full: no reason to come again), 'ok' (more to farm later) or 'failed'.
-    `gold_full()` reads the storage bar of whatever village is on screen."""
+    `gold_full()` reads the storage bar of whatever village is on screen. `spend()`, if given, upgrades walls with
+    the gold before the attacks (a full storage may only need that) and again before the cart."""
     if not _sail(scr, "bb_home", PAN_MAIN, log, check, sleep):
         return "failed"
     log("En la aldea pequena")
     result = "ok"
     _close_popups(scr, check, sleep)
+    if spend is not None and scr.has("bb_home"):
+        spend()
     for done in range(VISIT_ATTACKS):
         if sum(gold_full() is True for _ in range(3)) >= 2:
             log("Oro de la aldea pequena lleno")
@@ -270,6 +273,8 @@ def farm(scr, cfg: Config, gold_full, log, check, sleep) -> str:
             break
         log(f"Ataque {done + 1} en la aldea pequena completado")
     if scr.has("bb_home"):
+        if spend is not None and result != "failed":
+            spend()
         _collect_cart(scr, log, check, sleep)
         if not _sail(scr, "battle", PAN_BB, log, check, sleep):
             return "failed"
