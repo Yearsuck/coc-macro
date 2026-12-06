@@ -122,6 +122,27 @@ def test_spend_runs_before_the_attacks_and_before_the_cart():
     assert len(spent) == 2
 
 
+def test_stage_two_zooms_out_again_before_dropping_its_cards():
+    """Live: stage 2 is a new base with the camera back in, so fixed drop points missed. New cards after a pause
+    zoom out first; drops that did not take (no pause) do not."""
+    class TwoStages(World):
+        zooms = 0
+
+        def zoom_out(self):
+            self.zooms += self.at == "battle"             # the camera resets of the village do not count
+
+        def has(self, name):
+            if name == "bb_attacker" and self.at == "battle" and not self.pending and not getattr(self, "stage2", False):
+                self.quiet_polls = getattr(self, "quiet_polls", 0) + 1
+                if self.quiet_polls == 14:                 # stage 1 is over: two more cards turn blue
+                    self.stage2, self.pending = True, {7, 8}
+            return super().has(name)
+
+    world = TwoStages(battle_polls=40)
+    assert _farm(world) == "ok"
+    assert world.zooms == bb.VISIT_ATTACKS + 1          # one per attack start, plus stage 2 of the first one
+
+
 def test_a_boat_under_the_resource_bars_is_not_pressed():
     """Live: in the Builder Base the boat can sit under the gem '+'; the camera is moved first."""
     world = World(boat=(0.86, 0.18))

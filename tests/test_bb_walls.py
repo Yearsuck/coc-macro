@@ -72,7 +72,7 @@ def test_filters_are_set_even_when_the_popup_closes_itself():
 
 
 def test_builder_base_templates_are_shipped():
-    for name in ("bb_wall_row_name", "bb_wall_coin", "bb_wall_drop", "bb_wall_window"):
+    for name in ("bb_wall_row_name", "bb_wall_coin", "bb_wall_drop", "bb_wall_window", "bb_end_title", "bb_end_ok"):
         assert (defaults.DIR / f"{name}.png").exists() and templates.threshold_for(name) <= 0.85
 
 
