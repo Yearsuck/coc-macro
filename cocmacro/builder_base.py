@@ -6,6 +6,7 @@ presses a gem or item button: 'Potenciar ejercito' / 'Potenciar heroes' (bottom 
 import cv2
 import numpy as np
 
+from cocmacro import ocr
 from cocmacro.config import Config
 
 VISIT_ATTACKS = 5        # attacks before sailing back to look at the main village builders
@@ -14,6 +15,9 @@ SAIL_WAIT_S = 20         # the trip takes 5-8 s
 PANEL_WAIT_S = 8         # 'Empezar ataque' after Batalla
 SEARCH_WAIT_S = 40       # an opponent after Buscar
 BATTLE_WAIT_S = 480      # two stages, each with a 60 s countdown and 3 min of fight
+PLATEAU_S = 30           # seconds without the damage rising, once everything is dropped, before the battle is ended early
+END_DIALOG_WAIT_S = 3
+END_BATTLE = (0.059, 0.742)   # 'Terminar batalla', bottom left
 ABILITY_S = 20           # how often the hero card is pressed again (its ability)
 DROP_TRIES = 4           # drop points tried for one card before moving on to the next
 SAIL_TRIES = 4
@@ -207,7 +211,8 @@ def attack(scr, cfg: Config, log, check, sleep) -> bool:
     check()
     scr.zoom_out()                       # like the main village: the drop points are only fixed with the camera all the way out
     sleep(POLL_S)
-    turn, since_ability = 0, 0.0
+    turn, since_ability, last_damage, still_s = 0, 0.0, None, 0.0
+    deployed = quiet = False
     for _ in range(int(BATTLE_WAIT_S / POLL_S)):
         check()
         back = _result_button(scr)
@@ -219,14 +224,38 @@ def attack(scr, cfg: Config, log, check, sleep) -> bool:
             sleep(3 * POLL_S)            # the star bonus window comes up a moment after the village
             _close_popups(scr, check, sleep)
             return True
-        slots = waiting_cards(scr.grab()) if _fighting(scr) else []
+        frame = scr.grab()
+        slots = waiting_cards(frame) if _fighting(scr) else []
         if slots:                        # at the start, in stage 2, and for drops that did not take
+            if deployed and quiet:       # new cards after a pause: stage 2, a new base with the camera back in
+                check()
+                scr.zoom_out()           # so the drop points are only fixed once it is all the way out again
+                sleep(POLL_S)
+                quiet = False
             turn = _deploy(scr, slots, turn, check, sleep)
-            since_ability = 0.0
-        elif since_ability >= ABILITY_S and _fighting(scr):
-            check()
-            scr.click(CARD_X[0], CARD_Y)
-            since_ability = 0.0
+            deployed, since_ability, still_s = True, 0.0, 0.0
+        else:
+            quiet = quiet or deployed
+            if since_ability >= ABILITY_S and _fighting(scr):
+                check()
+                scr.click(CARD_X[0], CARD_Y)
+                since_ability = 0.0
+        if not slots and "damage" in cfg.regions and _fighting(scr):
+            damage = ocr.read_number(frame, cfg.regions["damage"])
+            if damage is not None and damage == last_damage:
+                still_s += POLL_S
+            else:
+                last_damage, still_s = damage, 0.0
+            if still_s >= PLATEAU_S:     # nothing is being destroyed any more: the rest of the timer only costs time
+                log(f"Termino la batalla de la aldea pequena ({damage} %)")
+                check()
+                scr.click(*END_BATTLE)
+                still_s = 0.0
+                if _wait(scr, "bb_end_title", END_DIALOG_WAIT_S, check, sleep):      # '¿seguro que quieres terminar?'
+                    ok = scr.find("bb_end_ok")
+                    if ok is not None:
+                        check()
+                        scr.click(*ok)
         sleep(POLL_S)
         since_ability += POLL_S
     log("La batalla de la aldea pequena no termina")

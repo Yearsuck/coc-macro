@@ -95,6 +95,8 @@ def test_shipped_buttons_are_never_taken_for_each_other():
                 continue
             if {a, b} == {"wall_row_name", "bb_wall_row_name"}:     # the word 'Muro' in the two villages' looks
                 continue
+            if "bb_end_ok" in (a, b) and {a, b} & {"confirm_upgrade", "ok", "bb_star_ok"}:        # two green 'Vale' buttons of two dialogs
+                continue
             if {a, b} <= set(WALL_DROPS):                         # the same drop in the two villages' looks
                 continue
             if {a, b} <= set(WALL_COINS):                         # the same coin in the two villages' looks
