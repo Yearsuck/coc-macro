@@ -5,7 +5,7 @@ from pathlib import Path
 
 import cv2
 
-from cocmacro import autodeploy, builder_base, frames, ocr, player, templates, upgrades, vision, winctl
+from cocmacro import autodeploy, bb_walls, builder_base, frames, ocr, player, templates, upgrades, vision, winctl
 from cocmacro.config import Config
 from cocmacro.recorder import Recording
 
@@ -370,7 +370,11 @@ class RealGame:
     def farm_builder_base(self, log, check) -> str:
         """One farming visit to the Builder Base: 'ok', 'full' or 'failed'."""
         scr = _Screen(self, check)
-        return builder_base.farm(scr, self.cfg, lambda: self.storage_levels()["gold"], log, check, time.sleep)
+        spend = None
+        if self.cfg.upgrade == "walls":
+            def spend() -> bool:
+                return bb_walls.upgrade_walls(scr, self.cfg, log, check, time.sleep)
+        return builder_base.farm(scr, self.cfg, lambda: self.storage_levels()["gold"], log, check, time.sleep, spend)
 
     def wake(self) -> None:
         winctl.wake_instance(self.win)

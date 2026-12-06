@@ -93,6 +93,7 @@ class Bot:
         self.recoveries_done = 0     # recoveries started in this run (never reset: the window shows the total)
         self._last_stuck = None
         self._farm_failures, self._farm_off = 0, False    # Builder Base farming while walls mode waits
+        self._bb_full = False
         self._both_visit_builder = False
         self._dialog_looked = 0.0
 
@@ -591,6 +592,7 @@ class Bot:
         """One visit to the Builder Base while the main village has nothing to do. True if time was spent there;
         False when there is no point (full, failing, or the game cannot do it), so the caller waits instead."""
         fn = getattr(self.game, "farm_builder_base", None)
+        self._bb_full = False                       # only this visit's result may make the night loop wait
         if self.dry_run or not fn or self._farm_off:
             return False
         self._phase("builder_base")
@@ -613,10 +615,16 @@ class Bot:
                 self.log("Dejo de ir a la aldea pequena: ha fallado varias veces seguidas")
             return False
         self._farm_failures = 0
-        if result == "full":
+        self._bb_full = result == "full"
+        if result == "full" and not self._night_walls():
             self._farm_off = True                   # nothing there spends its gold: no point in going back
         self._phase("wait_builder")
         return True
+
+    def _night_walls(self) -> bool:
+        """Only the night village is farmed and its gold goes into walls: a full storage is a reason to wait for a
+        free builder, not to stop."""
+        return self.cfg.village == "builder" and self.cfg.upgrade == "walls"
 
     def _check_visit(self) -> None:
         """`_check` for the long Builder Base routines, which would otherwise sit under a disconnection dialog."""
@@ -855,6 +863,8 @@ class Bot:
                     self.log("No puedo ir a la aldea pequena: paro")
                     return
                 recoveries = 0
+                if self._bb_full and self._night_walls():
+                    self._wait_to_check_again()       # gold full, walls waiting for a builder
                 continue
             except _Stuck as e:
                 self.log(str(e))
