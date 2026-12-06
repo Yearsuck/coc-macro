@@ -33,6 +33,7 @@ BUTTON_HALF_W = (40, 62)                   # the sides of a button, clear of its
 BUTTON_HALF_H = 9
 POPUP_TRIES = 3
 MENU_TRIES = 3
+BB_SCROLLS = 2                             # list drags to find a wall row: with no type filter the walls lead the list
 MAX_PASSES = 10                            # walls are upgraded one by one and cost no builder time: keep going while payable
 BAR_DELAY_S = 1.3                          # after pressing Mejorar: the window takes a moment to open
 MAX_ADDS = 60                              # presses of '+10' / '+1' in one batch
@@ -164,7 +165,11 @@ def free_builders(scr, cfg: Config) -> int | None:
     return upgrades._free(scr.grab(), cfg, "free_builders")
 
 
-def _open_list(scr, cfg: Config, resource: str | None, log, check, sleep) -> bool:
+def _rows(scr) -> list:
+    return upgrades._rows_of(scr, BUILDER_ROW)
+
+
+def _open_list(scr, cfg: Config, resource: str | None, log, check, sleep, trust: bool = False) -> bool:
     """Open the Construir menu on the builders tab with no type filter, 'Coste min.' and only `resource` (None: no
     resource filter). True leaves the menu OPEN. False: it would not open or the filters would not set, and the menu
     is closed again."""
@@ -180,29 +185,38 @@ def _open_list(scr, cfg: Config, resource: str | None, log, check, sleep) -> boo
     check()
     scr.click(*cfg.buttons["tab_builders"])            # the game remembers the last tab, which may be the lab's
     sleep(upgrades.CLICK_DELAY + 0.4)
+    if trust:                            # the game keeps its filters between openings: the walls may be on top already
+        for _look in range(4):
+            if _rows(scr):
+                return True
+            sleep(0.5)
     if not _set_filters(scr, cfg, resource, log, check, sleep):
         _close_menu(scr, cfg, check, sleep)
         return False
     return True
 
 
-def _select_cheapest_wall(scr, cfg: Config, resource: str, log, check, sleep) -> str:
-    """'selected' (wall bar on screen, menu closed), 'none' (no wall row for `resource`), 'failed' (menu or filters
+def _select_cheapest_wall(scr, cfg: Config, resource: str, log, check, sleep, trust: bool = False) -> str:
+    """'selected' (wall bar on screen, menu closed), 'none' (no wall row for `resource`), 'broke' (the cheapest wall
+    is not payable: nothing selected), 'failed' (menu or filters
     would not work: nothing was tapped) or 'lost' (a row was tapped and no wall bar showed). Menu left closed."""
     opened = True                           # a stop inside _open_list must still leave the menu closed
     try:
-        if not _open_list(scr, cfg, resource, log, check, sleep):
+        if not _open_list(scr, cfg, resource, log, check, sleep, trust):
             opened = False
             return "failed"
-        row = upgrades._find_wall_row(scr, check, sleep, BUILDER_ROW)
+        row = upgrades._find_wall_row(scr, check, sleep, BUILDER_ROW, BB_SCROLLS)
         if row is None:
             return "none"
         for _look in range(3):          # the list may still be settling after the filters: tap where it stood still
             sleep(0.6)
-            again = upgrades._find_wall_row(scr, check, sleep, BUILDER_ROW)
+            again = upgrades._find_wall_row(scr, check, sleep, BUILDER_ROW, BB_SCROLLS)
             if again is not None and abs(again[1] - row[1]) < 0.01:
                 break
             row = again or row
+        if vision.cost_is_red(scr.grab(), (0.86, row[1] + 0.005, 0.995, row[1] + 0.055)):
+            log(f"No hay {resource} para el muro mas barato (aldea pequena)")
+            return "broke"                  # nothing to select, no camera move: the finally closes the menu
         check()
         scr.click(*row)
         sleep(upgrades.CLICK_DELAY + 0.4)
@@ -244,15 +258,18 @@ def _press_single(scr, cfg: Config, target: tuple[float, float], resource: str, 
     return "started"
 
 
-def _read_bar(scr, cfg: Config, sleep):
+def _read_bar(scr, cfg: Config, sleep, tries: int = 3):
     """(gold button x, 'Eliminar muro' x) of the multi-wall bar as drawn now, or None. Both are found by image: the
     bar is centred, so its buttons move when '+10' comes or goes."""
     row = cfg.regions["wall_cost_gold"]
-    coin = upgrades._bar_button(scr, upgrades.WALL_COINS, (row[1] + row[3]) / 2, sleep)
-    take = upgrades._bar_button(scr, upgrades.WALL_TAKE_ONE, cfg.buttons["wall_remove"][1], sleep)
-    if coin is None or take is None:
-        return None
-    return coin[0] - upgrades.COIN_DX, take[0]
+    for look in range(tries):                       # the bar flickers while it re-centres: look again before losing it
+        coin = upgrades._bar_button(scr, upgrades.WALL_COINS, (row[1] + row[3]) / 2, sleep)
+        take = upgrades._bar_button(scr, upgrades.WALL_TAKE_ONE, cfg.buttons["wall_remove"][1], sleep)
+        if coin is not None and take is not None:
+            return coin[0] - upgrades.COIN_DX, take[0]
+        if look + 1 < tries:
+            sleep(0.5)
+    return None
 
 
 def _press_batch(scr, cfg: Config, target: tuple[float, float], resource: str, log, check, sleep) -> str:
@@ -306,6 +323,10 @@ def _batch(scr, cfg: Config, resource: str, log, check, sleep) -> str:
         return (x0 + dx + 0.008, y0, x1 + dx - 0.008, y1)
 
     price = price_at(res_x)
+    if vision.cost_is_red(scr.grab(), price):          # not even one wall: do not add and take away for nothing
+        log(f"No hay {resource} ni para un muro (aldea pequena)")
+        upgrades._reset_view(scr, cfg, check, sleep)
+        return "broke"
     before, unchanged, ten_ok = vision.region_crop(scr.grab(), price), 0, True
     for _ in range(MAX_ADDS):
         bar = _read_bar(scr, cfg, sleep)
@@ -451,25 +472,24 @@ def upgrade_surplus(scr, cfg: Config, log, check, sleep) -> bool:
 
 
 def upgrade_walls(scr, cfg: Config, log, check, sleep) -> bool:
-    """Upgrade as many walls as are payable, gold first and then elixir, while a builder is free. True if at least
+    """Upgrade as many walls as are payable, gold first and then elixir. True if at least
     one batch started. Only called with the Builder Base on screen."""
     started = False
     if scr.has("menu_close_x"):
         upgrades._close_menu(scr, cfg, check, sleep)
     for resource in RESOURCES:
         for _pass in range(MAX_PASSES):
-            free = free_builders(scr, cfg)
-            if not free:
-                if free is None:
-                    log("No leo los constructores de la aldea pequena: no mejoro muros")
-                return started
-            chosen = _select_cheapest_wall(scr, cfg, resource, log, check, sleep)
+            # no builder count is read here: walls were seen to take no builder time, and a refusal for lack of one
+            # comes as the 'no hay constructores' notice, which stops the routine ('abort')
+            chosen = _select_cheapest_wall(scr, cfg, resource, log, check, sleep, trust=_pass > 0)
             if chosen == "lost":                  # another building was selected: start the selection again
                 upgrades._reset_view(scr, cfg, check, sleep)
                 continue
             if chosen != "selected":
                 break
             outcome = _batch(scr, cfg, resource, log, check, sleep)
+            if outcome == "broke":                # this resource cannot pay even one wall: the next one
+                break
             if outcome == "nothing":              # no batch possible (lone wall, bar not read): this wall alone
                 if _select_cheapest_wall(scr, cfg, resource, log, check, sleep) != "selected":
                     break

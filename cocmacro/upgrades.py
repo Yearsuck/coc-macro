@@ -469,16 +469,17 @@ def _allowed_row(scr: Screen, first: tuple[float, float], sleep=lambda _s: None)
     return None
 
 
-def _find_wall_row(scr: Screen, check, sleep, template: str | tuple[str, ...] = WALL_ROW) -> tuple[float, float] | None:
+def _find_wall_row(scr: Screen, check, sleep, template: str | tuple[str, ...] = WALL_ROW,
+                   max_scrolls: int = MAX_WALL_SCROLLS) -> tuple[float, float] | None:
     """The topmost wall row of the open list, scrolling down until one shows or the list stops moving."""
     scroll = getattr(scr, "drag", None)
     area = (vision.LIST_X[0], vision.LIST_Y[0], vision.LIST_X[1], vision.LIST_Y[1])
-    for scrolls in range(MAX_WALL_SCROLLS + 1):
+    for scrolls in range(max_scrolls + 1):
         check()
         rows = _rows_of(scr, template)
         if rows:
             return rows[0]
-        if scroll is None or scrolls == MAX_WALL_SCROLLS:
+        if scroll is None or scrolls == max_scrolls:
             return None
         before = vision.region_crop(scr.grab(), area)
         scroll(*LIST_SCROLL)
