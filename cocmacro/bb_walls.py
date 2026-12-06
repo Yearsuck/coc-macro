@@ -341,7 +341,7 @@ def _batch(scr, cfg: Config, resource: str, log, check, sleep) -> str:
         check()
         scr.click(gold_x - pitch * (2 if has_ten else 1), y)
         sleep(upgrades.CLICK_DELAY + 0.3)
-        after = _read_bar(scr, cfg, sleep)             # the bar may have re-centred with this press
+        after = _read_bar(scr, cfg, sleep, tries=1)    # the bar may have re-centred with this press
         if after is not None:
             price = price_at(after[0] + (pitch if resource == "elixir" else 0))
         frame = scr.grab()
@@ -495,6 +495,7 @@ def upgrade_walls(scr, cfg: Config, log, check, sleep) -> bool:
                     break
                 outcome = _upgrade_single(scr, cfg, resource, log, check, sleep)
             if outcome == "abort":
+                upgrades._reset_view(scr, cfg, check, sleep)      # no builder: leave no bar or selection behind
                 return started
             if outcome != "started":
                 break
