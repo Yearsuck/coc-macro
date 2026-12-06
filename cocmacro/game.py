@@ -374,7 +374,12 @@ class RealGame:
         if self.cfg.upgrade == "walls":
             def spend() -> bool:
                 return bb_walls.upgrade_walls(scr, self.cfg, log, check, time.sleep)
-        return builder_base.farm(scr, self.cfg, lambda: self.storage_levels()["gold"], log, check, time.sleep, spend)
+        def any_full() -> bool:
+            readings = [self.storage_levels() for _ in range(3)]
+            return sum(r["gold"] is True for r in readings) >= 2 or sum(r["elixir"] is True for r in readings) >= 2
+
+        return builder_base.farm(scr, self.cfg, lambda: self.storage_levels()["gold"], log, check, time.sleep, spend,
+                                 any_full)
 
     def wake(self) -> None:
         winctl.wake_instance(self.win)

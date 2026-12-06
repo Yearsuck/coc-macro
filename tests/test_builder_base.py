@@ -98,10 +98,10 @@ class World:
             self.at = "bb"
 
 
-def _farm(world, full=lambda: False):
+def _farm(world, full=lambda: False, **kw):
     cfg = Config()
     cfg.buttons.update(defaults.BUTTONS)
-    return bb.farm(world, cfg, full, lambda m: None, lambda: None, lambda s: None)
+    return bb.farm(world, cfg, full, lambda m: None, lambda: None, lambda s: None, **kw)
 
 
 def test_a_visit_attacks_collects_and_sails_back():
@@ -114,6 +114,14 @@ def test_a_visit_attacks_collects_and_sails_back():
 def test_a_visit_ends_without_attacking_when_the_gold_is_full():
     world = World()
     assert _farm(world, full=lambda: True) == "full" and world.attacks == 0 and world.at == "main"
+
+
+@pytest.mark.parametrize("storage_full, calls", [(True, 2), (False, 0)])
+def test_walls_are_only_spent_while_a_storage_is_full(storage_full, calls):
+    """Like the main village: before the attacks and before the cart, and only for a full storage."""
+    spent = []
+    _farm(World(), spend=lambda: spent.append(1), any_full=lambda: storage_full)
+    assert len(spent) == calls
 
 
 def test_a_boat_under_the_resource_bars_is_not_pressed():
