@@ -289,9 +289,13 @@ def _batch(scr, cfg: Config, resource: str, log, check, sleep) -> str:
             log("Este muro no se mejora con elixir (aldea pequena)")
             upgrades._reset_view(scr, cfg, check, sleep)
             return "nothing"
-    row = cfg.regions["wall_cost_gold"]
-    dx = res_x - cfg.buttons["wall_up_gold"][0]
-    price = (row[0] + dx + 0.008, row[1], row[2] + dx - 0.008, row[3])
+    def price_at(res_x: float) -> tuple[float, float, float, float]:
+        """The price crop over the button of `resource`: the bar re-centres when '+10' comes or goes."""
+        x0, y0, x1, y1 = cfg.regions["wall_cost_gold"]
+        dx = res_x - cfg.buttons["wall_up_gold"][0]
+        return (x0 + dx + 0.008, y0, x1 + dx - 0.008, y1)
+
+    price = price_at(res_x)
     before, unchanged = vision.region_crop(scr.grab(), price), 0
     for _ in range(MAX_ADDS):
         bar = _read_bar(scr, cfg, sleep)
@@ -301,10 +305,14 @@ def _batch(scr, cfg: Config, resource: str, log, check, sleep) -> str:
             return "nothing"
         gold_x, take_x = bar
         res_x = gold_x + (pitch if resource == "elixir" else 0)
+        price = price_at(res_x)
         has_ten = round((gold_x - take_x) / pitch) - 1 >= 2
         check()
         scr.click(gold_x - pitch * (2 if has_ten else 1), y)
         sleep(upgrades.CLICK_DELAY + 0.3)
+        after = _read_bar(scr, cfg, sleep)             # the bar may have re-centred with this press
+        if after is not None:
+            price = price_at(after[0] + (pitch if resource == "elixir" else 0))
         frame = scr.grab()
         if vision.cost_is_red(frame, price):
             break
@@ -322,12 +330,13 @@ def _batch(scr, cfg: Config, resource: str, log, check, sleep) -> str:
                 continue
             break
     for _ in range(MAX_REMOVES):                   # take walls off until the price is payable
-        if not vision.cost_is_red(scr.grab(), price):
-            break
         bar = _read_bar(scr, cfg, sleep)
         if bar is None:
             upgrades._reset_view(scr, cfg, check, sleep)
             return "nothing"
+        price = price_at(bar[0] + (pitch if resource == "elixir" else 0))
+        if not vision.cost_is_red(scr.grab(), price):
+            break
         check()
         scr.click(bar[1], y)
         sleep(upgrades.CLICK_DELAY + 0.3)
@@ -340,6 +349,10 @@ def _batch(scr, cfg: Config, resource: str, log, check, sleep) -> str:
         upgrades._reset_view(scr, cfg, check, sleep)
         return "nothing"
     res_x = bar[0] + (pitch if resource == "elixir" else 0)
+    if vision.cost_is_red(scr.grab(), price_at(res_x)):
+        log(f"El precio de {resource} esta en rojo (aldea pequena)")
+        upgrades._reset_view(scr, cfg, check, sleep)
+        return "nothing"
     item = vision.item_button_span(scr.grab())
     if item is not None and item[0] - upgrades.ITEM_MARGIN <= res_x <= item[1] + upgrades.ITEM_MARGIN:
         log(f"El clic de {resource} caeria sobre el boton de mejorar con objeto: no pulso nada")
