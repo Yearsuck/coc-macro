@@ -372,8 +372,19 @@ class RealGame:
         scr = _Screen(self, check)
         spend = None
         if self.cfg.upgrade == "walls":
+            def any_full() -> bool:
+                readings = [self.storage_levels() for _ in range(3)]
+                return (sum(r["gold"] is True for r in readings) >= 2
+                        or sum(r["elixir"] is True for r in readings) >= 2)
+
             def spend() -> bool:
-                return bb_walls.upgrade_walls(scr, self.cfg, log, check, time.sleep)
+                # like the main village: a spare builder (more than one free) takes the cheapest upgrade, and the
+                # walls are tried only while a storage is full
+                started = bb_walls.upgrade_surplus(scr, self.cfg, log, check, time.sleep)
+                if any_full():
+                    started = bb_walls.upgrade_walls(scr, self.cfg, log, check, time.sleep) or started
+                return started
+
         return builder_base.farm(scr, self.cfg, lambda: self.storage_levels()["gold"], log, check, time.sleep, spend)
 
     def wake(self) -> None:

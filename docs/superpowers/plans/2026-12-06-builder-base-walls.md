@@ -12,7 +12,7 @@ as the main village. Requested and tested live on 2026-12-06 (maintainer away, a
 - Tapping a `Muro` row selects a wall of that level and moves the camera to it. The bar then has 4 buttons
   (gold price only) or 5 (gold and elixir price, from level 9: both 1 000 000).
 - `Mejorar mas` + `Anadir muro` only adds walls next to the selected one; with none, the press falls through to the
-  village and the selection is lost. So walls are upgraded one at a time (they take no builder time).
+  village and the selection is lost. The batch works when the press lands on the bar: `+10`/`+1` add adjacent walls (x27 seen), `-1` takes them off, and the `Mejorar muros` dialog confirms (22 walls, 3 300 000 gold, one builder-free action). A lone wall is upgraded alone through its own window.
 - A single wall opens `Mejorar al nivel N?` with a green cost button (coin or drop on it), no dialog of the batch kind.
 - The free-builder counter is `free/total` in the same place as the main village's and `vision.free_count` reads it.
 
@@ -25,6 +25,6 @@ walls-mode visit to the Builder Base, also the ones the main village's walls mod
 
 ## Not verified
 
-- Batches through `Mejorar mas` (only seen reaching x2; the confirm of that dialog did not spend anything once).
+- Elixir batches (only elixir singles seen: walls pay elixir from level 9, 1 000 000 each).
 - A wall level whose bar has no price tag we know (a third resource, a rewards item button).
 - Releases: nothing released.
