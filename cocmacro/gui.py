@@ -499,21 +499,19 @@ class AccountPanel(tk.Frame):
         self._schedule_layout()
 
     def _on_upgrade_selected(self, event=None):
-        upgrade = vm.upgrade_from_label(self.upgrade_combo.get()) or self.cfg.upgrade
-        village = vm.village_from_label(self.village_combo.get()) or self.cfg.village
-        if village != "builder":
-            self.upgrade_help.configure(text=vm.upgrade_help(upgrade))
+        self._update_upgrade_selector()
         self.upgrade_combo.selection_clear()
         self._schedule_layout()
 
     def _update_upgrade_selector(self, locked=False):
         village = vm.village_from_label(self.village_combo.get()) or self.cfg.village
-        if village == "builder":
-            self.upgrade_help.configure(text=vm.village_help(village))
-        else:
-            upgrade = vm.upgrade_from_label(self.upgrade_combo.get()) or self.cfg.upgrade
-            self.upgrade_help.configure(text=vm.upgrade_help(upgrade))
-        self.upgrade_combo.configure(state="disabled" if locked or village == "builder" else "readonly")
+        choices = vm.upgrades_for(village)
+        upgrade = vm.upgrade_from_label(self.upgrade_combo.get()) or self.cfg.upgrade
+        if upgrade not in dict(choices):
+            upgrade = "none"
+            self.upgrade_combo.set(vm.upgrade_label(upgrade))
+        self.upgrade_help.configure(text=vm.upgrade_help(upgrade, village))
+        self.upgrade_combo.configure(values=[v for _, v in choices], state="disabled" if locked else "readonly")
 
     def _prep_card(self, parent) -> tk.Frame:
         c = theme.card(parent)

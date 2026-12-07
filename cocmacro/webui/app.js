@@ -488,7 +488,7 @@
     dom.rulePct.disabled = locked;
     dom.ruleTime.disabled = locked;
     dom.ruleVillage.disabled = locked;
-    dom.ruleUpgrade.disabled = locked || rules.village === "builder";
+    dom.ruleUpgrade.disabled = locked;
     dom.ruleStopFull.disabled = locked;
     dom.ruleDeployment.disabled = locked;
 
@@ -511,13 +511,16 @@
     const upgradeOptions = upgrades.map(function (upgrade) {
       return { value: upgrade.key, label: upgrade.label };
     });
-    syncSelectOptions(dom.ruleUpgrade, upgradeOptions, rules.upgrade || "none");
-    const selectedUpgrade = upgrades.find(function (upgrade) {
-      return upgrade.key === (rules.upgrade || "none");
+    // the list depends on the village: a choice it does not offer shows as "none"
+    const offered = upgrades.some(function (upgrade) {
+      return upgrade.key === rules.upgrade;
     });
-    dom.upgradeHelp.textContent = rules.village === "builder"
-      ? (selectedVillage ? selectedVillage.help : "")
-      : (selectedUpgrade ? selectedUpgrade.help : "");
+    const upgradeKey = offered ? rules.upgrade : "none";
+    syncSelectOptions(dom.ruleUpgrade, upgradeOptions, upgradeKey);
+    const selectedUpgrade = upgrades.find(function (upgrade) {
+      return upgrade.key === upgradeKey;
+    });
+    dom.upgradeHelp.textContent = selectedUpgrade ? selectedUpgrade.help : "";
 
     dom.ruleStopFull.checked = Boolean(rules.stop_when_full);
 

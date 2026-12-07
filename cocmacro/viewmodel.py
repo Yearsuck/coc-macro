@@ -102,8 +102,9 @@ def upgrade_from_label(label: str) -> str | None:
 
 VILLAGE_HELP = {
     "main": "Ataca y mejora en la aldea principal.",
-    "builder": "Solo farmea la aldea nocturna hasta llenar su oro. Solo se mejora la aldea principal.",
-    "both": "Aldea principal y, cuando no queda nada que hacer, farmea la nocturna hasta llenar su oro.",
+    "builder": "Solo farmea la aldea nocturna. Puede mejorar sus muros.",
+    "both": "Aldea principal y, cuando no queda nada que hacer, farmea la nocturna hasta llenar su oro. "
+            "Con muros, tambien mejora los de la nocturna.",
 }
 
 UPGRADE_HELP = {
@@ -124,8 +125,22 @@ def village_help(village: str) -> str:
     return VILLAGE_HELP.get(village, VILLAGE_HELP["main"])
 
 
-def upgrade_help(upgrade: str) -> str:
-    return UPGRADE_HELP.get(upgrade, UPGRADE_HELP["none"])
+# The night village only knows how to upgrade walls (and, with them, one cheap building per spare builder).
+NIGHT_UPGRADE_HELP = {
+    "none": "Solo ataca hasta llenar el oro de la aldea nocturna y para.",
+    "walls": "Ataca y, con oro o elixir lleno, mejora muros en lotes. Con mas de un constructor libre pone la "
+             "mejora mas barata.",
+}
+
+
+def upgrades_for(village: str) -> list[tuple[str, str]]:
+    """The 'between attacks' choices that mean something in `village`."""
+    return [(k, v) for k, v in UPGRADES if village != "builder" or k in NIGHT_UPGRADE_HELP]
+
+
+def upgrade_help(upgrade: str, village: str = "main") -> str:
+    texts = NIGHT_UPGRADE_HELP if village == "builder" else UPGRADE_HELP
+    return texts.get(upgrade, texts["none"])
 
 
 _LOG_BAD = ("Error", "No se pudo", "Atencion", "Tiempo agotado", "Durante la recuperacion")
