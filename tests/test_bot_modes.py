@@ -1212,7 +1212,7 @@ def test_two_full_villages_pause_instead_of_sailing_back_and_forth(stop_when_ful
     bot, _, stop = make(g, village="both", upgrade="none", stop_when_full=stop_when_full)
     bot._wait_to_check_again = lambda: (waits.append(1), len(waits) >= 2 and stop.set())
     bot.run()
-    assert (Full.visits, len(waits)) == ((1, 0) if stop_when_full else (2, 2))
+    assert (Full.visits, len(waits)) == ((1, 0) if stop_when_full else (1, 2))    # no second trip so soon
 
 
 def test_an_upgrade_is_tried_even_when_the_village_counters_read_nothing():

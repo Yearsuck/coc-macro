@@ -63,6 +63,13 @@ def test_storage_with_fill_reaching_the_left_end_is_full():
     assert vision.storage_full(frame, (0.0, 0.0, 1.0, 1.0)) is True
 
 
+def test_a_bar_missing_a_little_at_the_end_is_not_full():
+    """Live: gold at 27.7M of 29M (track in the first 7 % of the bar region) read as full."""
+    frame = np.zeros((100, 200, 3), dtype=np.uint8)
+    frame[:, 14:] = (20, 200, 230)                    # fill from 7 % to the icon
+    assert vision.storage_full(frame, (0.0, 0.0, 1.0, 1.0)) is False
+
+
 def test_storage_full_empty_region():
     frame = np.full((50, 200, 3), (30, 200, 240), dtype=np.uint8)
     assert vision.storage_full(frame, (0.5, 0.5, 0.5, 0.5)) is None

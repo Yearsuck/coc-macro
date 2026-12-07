@@ -115,6 +115,19 @@ def cost_is_red(frame: np.ndarray, region: Region) -> bool:
     return red >= MIN_RED_PX and red * 2 >= white       # payable digits are white and leave no red at all
 
 
+def _fill_reaches_the_end(band: np.ndarray, hue: tuple[int, int] | None) -> bool:
+    """The last bit of a storage bar, past the window that tells full from empty: there from the first pixels when
+    it is really full. Without this a bar at 96 % read as full (live: 27.7M of 29M gold, and the bot stopped
+    attacking)."""
+    w = band.shape[1]
+    end = band[:, int(w * 0.015):max(int(w * 0.055), int(w * 0.015) + 2)]
+    hsv = cv2.cvtColor(end, cv2.COLOR_BGR2HSV)
+    fill = (hsv[..., 1] > 90) & (hsv[..., 2] > 120)
+    if hue is not None:
+        fill &= (hsv[..., 0] >= hue[0]) & (hsv[..., 0] <= hue[1])
+    return float(np.mean(fill.mean(axis=0) >= 0.7)) >= 0.8
+
+
 def storage_full(frame: np.ndarray, region: Region, hue: tuple[int, int] | None = None) -> bool | None:
     """True if the bar is full. The game fills it from the icon (right) towards the left, so full means the
     LEFT end is fill (HSV S>90, V>120, and OpenCV hue inside `hue` when given); False if that end is still
@@ -170,7 +183,7 @@ def storage_full(frame: np.ndarray, region: Region, hue: tuple[int, int] | None 
             track_cols += 1
 
     if fill_cols / n_cols >= 0.8:
-        return True
+        return _fill_reaches_the_end(band, hue)
     if track_cols / n_cols >= 0.8:
         return False
     return None
