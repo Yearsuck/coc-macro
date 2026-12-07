@@ -39,11 +39,12 @@ CARD_X = (0.167, 0.241, 0.308, 0.374, 0.440, 0.506, 0.572, 0.638, 0.704)
 DROPS = ((0.154, 0.549), (0.139, 0.453), (0.208, 0.370), (0.231, 0.288), (0.324, 0.219), (0.679, 0.206),
          (0.772, 0.274), (0.810, 0.357), (0.887, 0.453), (0.864, 0.521), (0.810, 0.631), (0.733, 0.670),
          (0.255, 0.658))
-# A troop card still to be dropped has a blue body; dropped ones turn green and dead ones grey (shares of blue measured
-# on live frames: waiting >= 0.66, anything else 0.00). The strip is left of the face, above the level badge.
+# A troop card still to be dropped has a blue body; dropped ones turn green and dead ones grey. The strip is the left
+# edge of the body, just above the level badge (live 2026-12-07: waiting >= 0.62, anything else <= 0.05). A strip a
+# little further in was covered by the P.E.K.K.A's art: its stage 1 survivor scored 0.38 and was never dropped.
 WAITING_HSV_LOW, WAITING_HSV_HIGH = (95, 120, 120), (125, 255, 255)
 WAITING_MIN_SHARE = 0.4
-CARD_STRIP = (-0.024, -0.018, 0.889, 0.916)    # x offsets from the card centre, y from / to
+CARD_STRIP = (-0.027, -0.021, 0.906, 0.921)    # x offsets from the card centre, y from / to
 # The boat is only tapped here: above it lie the resource bars and the gem '+', around it the game's own buttons.
 BOAT_AREA = (0.13, 0.28, 0.90, 0.80)
 BOATS = ("boat", "boat_far", "boat_bb")
