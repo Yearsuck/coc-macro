@@ -349,10 +349,11 @@ class Controller:
             {"key": key, "label": label, "help": vm.village_help(key)}
             for key, label in vm.VILLAGES
         ]
-        upgrade_options = [
-            {"key": key, "label": label, "help": vm.upgrade_help(key)}
-            for key, label in vm.UPGRADES
-        ]
+        upgrade_options = {
+            village: [{"key": key, "label": label, "help": vm.upgrade_help(key, village)}
+                      for key, label in vm.upgrades_for(village)]
+            for village, _ in vm.VILLAGES
+        }
         any_busy_or_running = any(a["busy"] or a["mode"] in ("running", "stopping") for a in raw_accounts)
 
         account_states: list[dict[str, Any]] = []
@@ -411,7 +412,7 @@ class Controller:
                 "village": cfg.village,
                 "upgrade": cfg.upgrade,
                 "villages": village_options,
-                "upgrades": upgrade_options,
+                "upgrades": upgrade_options.get(cfg.village, upgrade_options["main"]),
                 "stop_when_full": bool(cfg.stop_when_full),
                 "deployment": cfg.deployment,
                 "auto_check_updates": bool(cfg.auto_check_updates),
@@ -550,7 +551,7 @@ class Controller:
                 cfg.surrender_pct = surrender_pct
                 cfg.surrender_time_s = surrender_time_s
                 cfg.village = village
-                cfg.upgrade = upgrade
+                cfg.upgrade = vm.upgrade_to_save(village, upgrade, cfg.upgrade)
                 if "deployment" in rules and str(rules["deployment"]):
                     cfg.deployment = str(rules["deployment"])
                 if "stop_when_full" in rules:

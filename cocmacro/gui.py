@@ -499,21 +499,18 @@ class AccountPanel(tk.Frame):
         self._schedule_layout()
 
     def _on_upgrade_selected(self, event=None):
-        upgrade = vm.upgrade_from_label(self.upgrade_combo.get()) or self.cfg.upgrade
-        village = vm.village_from_label(self.village_combo.get()) or self.cfg.village
-        if village != "builder":
-            self.upgrade_help.configure(text=vm.upgrade_help(upgrade))
+        self.cfg.upgrade = vm.upgrade_from_label(self.upgrade_combo.get()) or self.cfg.upgrade
+        self._update_upgrade_selector()
         self.upgrade_combo.selection_clear()
         self._schedule_layout()
 
     def _update_upgrade_selector(self, locked=False):
         village = vm.village_from_label(self.village_combo.get()) or self.cfg.village
-        if village == "builder":
-            self.upgrade_help.configure(text=vm.village_help(village))
-        else:
-            upgrade = vm.upgrade_from_label(self.upgrade_combo.get()) or self.cfg.upgrade
-            self.upgrade_help.configure(text=vm.upgrade_help(upgrade))
-        self.upgrade_combo.configure(state="disabled" if locked or village == "builder" else "readonly")
+        choices = vm.upgrades_for(village)
+        upgrade = self.cfg.upgrade if self.cfg.upgrade in dict(choices) else "none"
+        self.upgrade_combo.set(vm.upgrade_label(upgrade))
+        self.upgrade_help.configure(text=vm.upgrade_help(upgrade, village))
+        self.upgrade_combo.configure(values=[v for _, v in choices], state="disabled" if locked else "readonly")
 
     def _prep_card(self, parent) -> tk.Frame:
         c = theme.card(parent)
@@ -835,7 +832,8 @@ class AccountPanel(tk.Frame):
             return False
         self.cfg.deployment = self.combo.get() or self.cfg.deployment
         self.cfg.village = vm.village_from_label(self.village_combo.get()) or self.cfg.village
-        self.cfg.upgrade = vm.upgrade_from_label(self.upgrade_combo.get()) or self.cfg.upgrade
+        picked = vm.upgrade_from_label(self.upgrade_combo.get()) or self.cfg.upgrade
+        self.cfg.upgrade = vm.upgrade_to_save(self.cfg.village, picked, self.cfg.upgrade)
         self.cfg.stop_when_full = self.full_var.get()
         self.cfg.auto_check_updates = self.auto_upd.get()
         DATA.mkdir(exist_ok=True)

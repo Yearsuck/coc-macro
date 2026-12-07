@@ -155,7 +155,7 @@ Choose the village to attack and the upgrade strategy:
 | Selector | Option | Description |
 | :--- | :--- | :--- |
 | `Aldea` | `Principal` | Attacks and upgrades in the main village. |
-| `Aldea` | `Nocturna` | Only farms the Builder Base until its gold is full. Upgrade selection is disabled. |
+| `Aldea` | `Nocturna` | Only farms the Builder Base. `Entre ataques` offers `Solo atacar` (stops when its gold is full) and `Mejorar muros` (walls with gold or elixir, plus the cheapest upgrade for a spare builder). |
 | `Aldea` | `Las dos` | Main village first; when nothing is left to do there, farms the Builder Base until its gold is full. |
 | `Entre ataques` | `Solo atacar` | Attacks continuously without upgrading. |
 | `Entre ataques` | `Mejorar muros` | Attacks until a storage is full, then upgrades walls, keeping one builder free for them. |

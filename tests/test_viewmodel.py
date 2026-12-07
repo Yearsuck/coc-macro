@@ -94,8 +94,11 @@ def test_every_upgrade_says_what_it_does(upgrade):
     assert vm.upgrade_help(upgrade).strip()
 
 
-def test_a_builder_village_disables_upgrading():
-    assert "principal" in vm.village_help("builder").lower()
+def test_the_night_village_offers_only_what_it_can_do():
+    """Live (0.19.0): the selector was disabled for the night village, so its walls could not be chosen."""
+    assert [k for k, _ in vm.upgrades_for("builder")] == ["none", "walls"]
+    assert vm.upgrades_for("main") == vm.UPGRADES and vm.upgrades_for("both") == vm.UPGRADES
+    assert "nocturna" in vm.upgrade_help("none", "builder")
 
 
 @pytest.mark.parametrize("upgrade", ["cheapest", "expensive", "heroes"])

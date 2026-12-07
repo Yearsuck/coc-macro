@@ -247,6 +247,19 @@ def test_set_rules_roundtrips_every_village_and_upgrade_choice(tmp_path):
         ctrl.dispose()
 
 
+def test_the_upgrade_choices_offered_follow_the_village(tmp_path):
+    ctrl = Controller(tmp_path, lambda _ev: None, deps=_make_deps())
+    try:
+        assert ctrl.set_rules(1, {"village": "builder"}) is None
+        assert [u["key"] for u in ctrl.state()["accounts"][0]["rules"]["upgrades"]] == ["none", "walls"]
+        # a choice of the main village survives a visit to the night one, even when the window echoes 'none' back
+        assert ctrl.set_rules(1, {"village": "main", "upgrade": "heroes"}) is None
+        assert ctrl.set_rules(1, {"village": "builder", "upgrade": "none"}) is None
+        assert config.load(tmp_path / "config.json").upgrade == "heroes"
+    finally:
+        ctrl.dispose()
+
+
 def test_set_rules_valid_saves_and_rejected_while_running(tmp_path):
     _calibrate_account(tmp_path, "config.json")
     started = threading.Event()
