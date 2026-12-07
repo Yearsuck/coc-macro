@@ -379,11 +379,16 @@ class RealGame:
 
             def spend() -> bool:
                 # like the main village: a spare builder (more than one free) takes the cheapest upgrade, and the
-                # walls are tried only while a storage is full
-                started = bb_walls.upgrade_surplus(scr, self.cfg, log, check, time.sleep)
-                if any_full():
-                    started = bb_walls.upgrade_walls(scr, self.cfg, log, check, time.sleep) or started
-                return started
+                # walls are tried only while a storage is full. The input channel is held throughout, as in `upgrade`:
+                # with two game windows every unheld click re-activates the instance, which closes the multi-wall bar
+                with winctl.exclusive_input(self.stop) as got:
+                    if not got:
+                        check()
+                        return False
+                    started = bb_walls.upgrade_surplus(scr, self.cfg, log, check, time.sleep)
+                    if any_full():
+                        started = bb_walls.upgrade_walls(scr, self.cfg, log, check, time.sleep) or started
+                    return started
 
         return builder_base.farm(scr, self.cfg, lambda: self.storage_levels()["gold"], log, check, time.sleep, spend)
 

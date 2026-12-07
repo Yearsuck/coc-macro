@@ -672,3 +672,26 @@ def test_the_star_bonus_claim_window_is_closed_by_its_button(monkeypatch):
     g = game.RealGame(None, config.Config(), None, threading.Event(), defaults.DIR)
     assert g.dismiss_popup() is True
     assert clicks == [pytest.approx((0.519, 0.787), abs=0.02)]
+
+
+def test_night_walls_hold_the_input_channel(tmp_path, monkeypatch):
+    """Live (two windows): an unheld click re-activates the instance, which closes the multi-wall bar, so night walls
+    went up one at a time."""
+    g = game.RealGame(WIN, config.Config(upgrade="walls"), Recording("d", 1.7778, []), threading.Event(), tmp_path)
+    held = []
+
+    def record(*_args):
+        held.append(winctl._input_lock.held())
+        return False
+
+    monkeypatch.setattr(game.bb_walls, "upgrade_surplus", record)
+    monkeypatch.setattr(game.bb_walls, "upgrade_walls", record)
+    monkeypatch.setattr(g, "storage_levels", lambda: {"gold": True, "elixir": False, "dark": None})
+
+    def farm(*args):
+        args[-1]()                                    # the spend hook, as a visit calls it
+        return "ok"
+
+    monkeypatch.setattr(game.builder_base, "farm", farm)
+    assert g.farm_builder_base(lambda m: None, lambda: None) == "ok"
+    assert held == [True, True]
