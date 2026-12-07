@@ -110,6 +110,7 @@ STRICT_NAMES = {"filter_permanent", "filter_permanent_on", "filter_cost_min", "f
 LOWER_CUTS = {
     "wall_take_one": 0.70,
     "wall_panel": 0.68,
+    "bb_wall_drop": 0.68,       # 0.74 on the night multi-wall bar; the caller also checks it sits on the elixir button
     "bb_wall_row_name": 0.84,    # a Builder Base wall row scores 0.89-1.0, any other name <= 0.79
     "boat": 0.70,
     "boat_bb": 0.70,
