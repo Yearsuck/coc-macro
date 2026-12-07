@@ -162,6 +162,7 @@ Run the build script from the repository root:
 
 ```powershell
 powershell -File scripts\build_exe.ps1
+powershell -File scripts\build_installer.ps1   # dist\CoCMacro-Setup.exe; needs Inno Setup 6 (winget install JRSoftware.InnoSetup)
 ```
 
 ### PyInstaller Configuration

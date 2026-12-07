@@ -36,14 +36,14 @@ Windows desktop automation app for Clash of Clans running in **Google Play Games
 
 ## Quick Start
 
-1. Download `CoCMacro.exe` from the project's GitHub Releases page (or run from source with `python -m cocmacro`; the old window is available with `--tk`).
+1. Download `CoCMacro-Setup.exe` from the project's GitHub Releases page and run it: it installs the app for your user, with Start menu and desktop shortcuts (no administrator rights). `CoCMacro.exe` is the same app without installing. Or run from source with `python -m cocmacro`; the old window is available with `--tk`.
 2. Open Clash of Clans in Google Play Games for PC. Keep the window restored (not minimized).
 3. Select your game window from the `Ventana` (Window) dropdown.
 4. **Calibration**: Shipped templates support standard 16:9 Spanish game windows out of the box. For other languages or window shapes, click `Calibrar` (Calibrate) and follow the on-screen prompts.
 5. **Deployment**: leave `Automatico`, or click `Grabar despliegue` (record), deploy your army in-game and press `F9`.
 6. Set loot minimums and surrender conditions, then click `Empezar` (Start). Test your settings first with `Solo simular` (Simulate only).
 
-Settings, calibration templates, and recordings are stored in a `data/` folder next to the program. They contain screen crops from your personal game session: **never share this folder**.
+Settings, calibration templates, and recordings are stored in a `data/` folder next to the program (to keep the ones of a copy you already use, choose its folder in the installer). They contain screen crops from your personal game session: **never share this folder**.
 
 ## How It Works
 
