@@ -738,8 +738,10 @@ def test_village_and_upgrade_selectors_round_trip_and_disable_for_builder_villag
         assert panel._read_cfg() is True
         assert panel.cfg.upgrade == key
     _pick_rule(panel, app, panel.village_combo, gui.vm.village_label("builder"))
-    assert str(panel.upgrade_combo.cget("state")) == "disabled"
-    assert panel.upgrade_help.cget("text") == gui.vm.village_help("builder")
+    assert str(panel.upgrade_combo.cget("state")) == "readonly"
+    _pick_rule(panel, app, panel.upgrade_combo, gui.vm.upgrade_label("walls"))
+    assert panel._read_cfg() is True and (panel.cfg.village, panel.cfg.upgrade) == ("builder", "walls")
+    assert panel.upgrade_help.cget("text") == gui.vm.upgrade_help("walls", "builder")
     _pick_rule(panel, app, panel.village_combo, gui.vm.village_label("main"))
     assert str(panel.upgrade_combo.cget("state")) == "readonly"
 

@@ -389,4 +389,4 @@ def test_webui_exposes_village_and_upgrade_selectors():
     for rule in ("village", "upgrade"):
         assert f"{rule}: dom.rule{rule.title()}.value" in js
         assert f"saveRulesPatch({{ {rule}: dom.rule{rule.title()}.value }}" in js
-    assert 'dom.ruleUpgrade.disabled = locked || rules.village === "builder";' in js
+    assert "dom.ruleUpgrade.disabled = locked;" in js
