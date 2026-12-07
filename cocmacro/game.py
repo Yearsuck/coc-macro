@@ -396,6 +396,10 @@ class RealGame:
     def wake(self) -> None:
         winctl.wake_instance(self.win)
 
+    def settle_builder_base(self, log, check) -> bool | None:
+        """Close what is up in the Builder Base and stay there. None if the game is not there."""
+        return builder_base.settle(_Screen(self, check), check, time.sleep)
+
     def leave_builder_base(self, log, check) -> bool | None:
         """Sail home if the Builder Base is on screen. None if it was not, False if it could not get out."""
         return builder_base.leave(_Screen(self, check), log, check, time.sleep)

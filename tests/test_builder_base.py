@@ -132,7 +132,7 @@ def test_farming_only_the_night_village_never_sails_home_between_batches(fail_at
     monkeypatch.setattr(bb, "attack", attack)
     monkeypatch.setattr(bb, "_sail", lambda scr, arrive, *a: trips.append(arrive) or real_sail(scr, arrive, *a))
     assert _farm(world, full=lambda: world.attacks >= 2 * bb.VISIT_ATTACKS, stay=True) == outcome
-    assert trips == ["bb_home", "battle"]                       # one trip there, one back
+    assert trips == ["bb_home"] and world.at == "bb"             # there once, and it never sails back
     assert world.attacks == (2 * bb.VISIT_ATTACKS if fail_at is None else fail_at - 1)
     assert world.clicks.count(bb.CART_COLLECT) >= (fail_at is None) * 2        # the cart after every batch
 
@@ -258,6 +258,13 @@ def test_every_troop_is_dropped_even_when_points_fall_in_the_red_zone():
     cfg.buttons.update(defaults.BUTTONS)
     world.at = "bb"
     assert bb.attack(world, cfg, lambda m: None, lambda: None, lambda s: None) is True and not world.pending
+
+
+def test_settle_closes_what_is_up_without_sailing_home():
+    world = World()
+    assert bb.settle(world, lambda: None, lambda s: None) is None and world.clicks == []
+    world.at = "result"
+    assert bb.settle(world, lambda: None, lambda s: None) is True and world.at == "bb"
 
 
 def test_leave_only_acts_in_the_builder_base():

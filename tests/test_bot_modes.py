@@ -1187,6 +1187,29 @@ def test_night_walls_only_wait_after_a_visit_that_found_the_gold_full():
     assert waits == [1]
 
 
+@pytest.mark.parametrize("results, trips_home", [(["ok", "full"], []),            # never, while visits work
+                                                 (["failed", "ok", "full"], []),  # one failure: retried over there
+                                                 (["failed"] * 3, [2, 3])])      # more in a row: a trip home resets
+def test_night_mode_stays_in_the_night_village(results, trips_home):
+    class Night(BoatGame):
+        trips = []
+
+        def settle_builder_base(self, log, check):
+            return self.visits > 0                      # from the first visit on, the game is over there
+
+        def leave_builder_base(self, log, check):
+            self.trips = [*self.trips, self.visits]
+            return True
+
+        def close_menu(self):
+            assert not self.visits, "a main village routine ran over the night village"
+            return False
+
+    g = Night(results)
+    Bot(g, config.Config(village="builder"), lambda m: None, threading.Event(), sleep=lambda s: None).run()
+    assert g.trips == trips_home
+
+
 def test_night_mode_simulation_stops_without_visiting():
     g = BoatGame(["ok"])
     bot = Bot(g, config.Config(village="builder"), lambda m: None, threading.Event(), sleep=lambda s: None, dry_run=True)
