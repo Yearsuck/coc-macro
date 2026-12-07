@@ -6,14 +6,20 @@ presses a gem or item button: 'Potenciar ejercito' / 'Potenciar heroes' (bottom 
 import cv2
 import numpy as np
 
+from cocmacro import ocr
 from cocmacro.config import Config
 
 VISIT_ATTACKS = 5        # attacks before sailing back to look at the main village builders
 POLL_S = 1.0
 SAIL_WAIT_S = 20         # the trip takes 5-8 s
+PANEL_TRIES = 2          # presses of Batalla before giving up on the attack panel
 PANEL_WAIT_S = 8         # 'Empezar ataque' after Batalla
 SEARCH_WAIT_S = 40       # an opponent after Buscar
 BATTLE_WAIT_S = 480      # two stages, each with a 60 s countdown and 3 min of fight
+PLATEAU_S = 30           # seconds without the damage rising, once everything is dropped, before the battle is ended early
+END_DIALOG_WAIT_S = 5
+QUIET_POLLS = 2          # polls in a row without waiting cards that make a pause (stage 2 comes after one)
+END_BATTLE = (0.059, 0.742)   # 'Terminar batalla', bottom left
 ABILITY_S = 20           # how often the hero card is pressed again (its ability)
 DROP_TRIES = 4           # drop points tried for one card before moving on to the next
 SAIL_TRIES = 4
@@ -190,9 +196,18 @@ def _deploy(scr, slots: list[int], turn: int, check, sleep) -> int:
 
 def attack(scr, cfg: Config, log, check, sleep) -> bool:
     """One attack from the Builder Base village and back to it."""
-    check()
-    scr.click(*cfg.buttons["battle"])
-    if not _wait(scr, "bb_search", PANEL_WAIT_S, check, sleep):
+    _close_popups(scr, check, sleep)     # a star bonus or cart window left over would swallow the press
+    for _try in range(PANEL_TRIES):      # a press right after the last result is sometimes lost: press again
+        if scr.has("bb_search"):         # the panel came up late: never press Batalla over it
+            break
+        if not _wait(scr, "bb_home", PANEL_WAIT_S, check, sleep):
+            log("No veo la aldea pequena para empezar el ataque")
+            return False
+        check()
+        scr.click(*cfg.buttons["battle"])
+        if _wait(scr, "bb_search", PANEL_WAIT_S, check, sleep):
+            break
+    else:
         log("No se abre el menu de ataque de la aldea pequena")
         return False
     search = scr.find("bb_search")
@@ -204,7 +219,11 @@ def attack(scr, cfg: Config, log, check, sleep) -> bool:
         log("No aparece rival en la aldea pequena")
         return False
     sleep(2 * POLL_S)
-    turn, since_ability = 0, 0.0
+    check()
+    scr.zoom_out()                       # like the main village: the drop points are only fixed with the camera all the way out
+    sleep(POLL_S)
+    turn, since_ability, last_damage, still_s = 0, 0.0, None, 0.0
+    deployed, quiet, empty_polls = False, False, 0
     for _ in range(int(BATTLE_WAIT_S / POLL_S)):
         check()
         back = _result_button(scr)
@@ -216,14 +235,42 @@ def attack(scr, cfg: Config, log, check, sleep) -> bool:
             sleep(3 * POLL_S)            # the star bonus window comes up a moment after the village
             _close_popups(scr, check, sleep)
             return True
-        slots = waiting_cards(scr.grab()) if _fighting(scr) else []
+        frame = scr.grab()
+        slots = waiting_cards(frame) if _fighting(scr) else []
         if slots:                        # at the start, in stage 2, and for drops that did not take
+            if deployed and quiet:       # new cards after a pause: stage 2, a new base with the camera back in
+                check()
+                scr.zoom_out()           # so the drop points are only fixed once it is all the way out again
+                sleep(POLL_S)
+                quiet = False
             turn = _deploy(scr, slots, turn, check, sleep)
-            since_ability = 0.0
-        elif since_ability >= ABILITY_S and _fighting(scr):
-            check()
-            scr.click(CARD_X[0], CARD_Y)
-            since_ability = 0.0
+            deployed, empty_polls, since_ability, still_s = True, 0, 0.0, 0.0
+        else:
+            empty_polls = empty_polls + 1 if deployed else 0
+            quiet = quiet or empty_polls >= QUIET_POLLS      # one blue-card misread does not make a pause
+            if since_ability >= ABILITY_S and _fighting(scr):
+                check()
+                scr.click(CARD_X[0], CARD_Y)
+                since_ability = 0.0
+        if not slots and "damage" in cfg.regions and _fighting(scr):
+            damage = ocr.read_number(frame, cfg.regions["damage"])
+            if damage is not None and 0 < damage != 100 and damage == last_damage:   # 100: stage 1 won, stage 2 is coming
+                still_s += POLL_S
+            else:
+                last_damage, still_s = damage, 0.0
+            if still_s >= PLATEAU_S:     # nothing is being destroyed any more: the rest of the timer only costs time
+                log(f"Termino la batalla de la aldea pequena ({damage} %)")
+                check()
+                scr.click(*END_BATTLE)
+                still_s = 0.0
+                if _wait(scr, "bb_end_title", END_DIALOG_WAIT_S, check, sleep):      # '¿seguro que quieres terminar?'
+                    for _try in range(3):
+                        ok = scr.find("bb_end_ok")
+                        if ok is not None:
+                            check()
+                            scr.click(*ok)
+                            break
+                        sleep(POLL_S)
         sleep(POLL_S)
         since_ability += POLL_S
     log("La batalla de la aldea pequena no termina")
@@ -251,15 +298,18 @@ def _collect_cart(scr, log, check, sleep) -> None:
     log("Carro de elixir revisado")
 
 
-def farm(scr, cfg: Config, gold_full, log, check, sleep) -> str:
+def farm(scr, cfg: Config, gold_full, log, check, sleep, spend=None) -> str:
     """One visit: from the main village to the Builder Base, up to VISIT_ATTACKS attacks, the cart, and back.
     'full' (the Builder Base gold storage is full: no reason to come again), 'ok' (more to farm later) or 'failed'.
-    `gold_full()` reads the storage bar of whatever village is on screen."""
+    `gold_full()` reads the storage bar of whatever village is on screen. `spend()`, if given, spends on upgrades (the caller
+    decides what: surplus builders, walls for a full storage), before the attacks and again before the cart."""
     if not _sail(scr, "bb_home", PAN_MAIN, log, check, sleep):
         return "failed"
     log("En la aldea pequena")
     result = "ok"
     _close_popups(scr, check, sleep)
+    if spend is not None and scr.has("bb_home"):
+        spend()
     for done in range(VISIT_ATTACKS):
         if sum(gold_full() is True for _ in range(3)) >= 2:
             log("Oro de la aldea pequena lleno")
@@ -270,6 +320,8 @@ def farm(scr, cfg: Config, gold_full, log, check, sleep) -> str:
             break
         log(f"Ataque {done + 1} en la aldea pequena completado")
     if scr.has("bb_home"):
+        if spend is not None and result != "failed":
+            spend()
         _collect_cart(scr, log, check, sleep)
         if not _sail(scr, "battle", PAN_BB, log, check, sleep):
             return "failed"

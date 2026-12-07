@@ -98,10 +98,10 @@ class World:
             self.at = "bb"
 
 
-def _farm(world, full=lambda: False):
+def _farm(world, full=lambda: False, **kw):
     cfg = Config()
     cfg.buttons.update(defaults.BUTTONS)
-    return bb.farm(world, cfg, full, lambda m: None, lambda: None, lambda s: None)
+    return bb.farm(world, cfg, full, lambda m: None, lambda: None, lambda s: None, **kw)
 
 
 def test_a_visit_attacks_collects_and_sails_back():
@@ -114,6 +114,49 @@ def test_a_visit_attacks_collects_and_sails_back():
 def test_a_visit_ends_without_attacking_when_the_gold_is_full():
     world = World()
     assert _farm(world, full=lambda: True) == "full" and world.attacks == 0 and world.at == "main"
+
+
+def test_spend_runs_before_the_attacks_and_before_the_cart():
+    spent = []
+    _farm(World(), spend=lambda: spent.append(1))
+    assert len(spent) == 2
+
+
+def test_stage_two_zooms_out_again_before_dropping_its_cards():
+    """Live: stage 2 is a new base with the camera back in, so fixed drop points missed. New cards after a pause
+    zoom out first; drops that did not take (no pause) do not."""
+    class TwoStages(World):
+        zooms = 0
+
+        def zoom_out(self):
+            self.zooms += self.at == "battle"             # the camera resets of the village do not count
+
+        def has(self, name):
+            if name == "bb_attacker" and self.at == "battle" and not self.pending and not getattr(self, "stage2", False):
+                self.quiet_polls = getattr(self, "quiet_polls", 0) + 1
+                if self.quiet_polls == 14:                 # stage 1 is over: two more cards turn blue
+                    self.stage2, self.pending = True, {7, 8}
+            return super().has(name)
+
+    world = TwoStages(battle_polls=40)
+    assert _farm(world) == "ok"
+    assert world.zooms == bb.VISIT_ATTACKS + 1          # one per attack start, plus stage 2 of the first one
+
+
+def test_a_lost_press_of_batalla_is_pressed_again():
+    """Live: right after the previous result the first press of Batalla did nothing and the visit failed."""
+    class Lossy(World):
+        lost = False
+
+        def click(self, x, y):
+            if self.at == "bb" and x < 0.12 and not self.lost:
+                self.lost = True
+                self.clicks.append((x, y))
+                return
+            super().click(x, y)
+
+    world = Lossy()
+    assert _farm(world) == "ok" and world.attacks == bb.VISIT_ATTACKS
 
 
 def test_a_boat_under_the_resource_bars_is_not_pressed():

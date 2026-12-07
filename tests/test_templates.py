@@ -85,13 +85,21 @@ def test_shipped_buttons_are_never_taken_for_each_other():
     """The threshold is low enough to tolerate soft renders only if the look-alike buttons stay far apart."""
     import cv2
     from cocmacro import builder_base, defaults
-    from cocmacro.upgrades import WALL_TAKE_ONE
+    from cocmacro.upgrades import WALL_COINS, WALL_DROPS, WALL_TAKE_ONE
     imgs = {p.stem: cv2.imread(str(p)) for p in defaults.DIR.glob("*.png")}
     for a, ta in imgs.items():
         for b, tb in imgs.items():
             if a == b or ta.shape[0] > tb.shape[0] + 12 or ta.shape[1] > tb.shape[1] + 12:
                 continue
             if {a, b} <= set(WALL_TAKE_ONE):                      # one button in its two colours: either may match
+                continue
+            if {a, b} == {"wall_row_name", "bb_wall_row_name"}:     # the word 'Muro' in the two villages' looks
+                continue
+            if "bb_end_ok" in (a, b) and {a, b} & {"confirm_upgrade", "ok", "bb_star_ok"}:        # two green 'Vale' buttons of two dialogs
+                continue
+            if {a, b} <= set(WALL_DROPS):                         # the same drop in the two villages' looks
+                continue
+            if {a, b} <= set(WALL_COINS):                         # the same coin in the two villages' looks
                 continue
             if {a, b} <= set(builder_base.BOATS):                 # one boat in its three drawings: all are tapped
                 continue

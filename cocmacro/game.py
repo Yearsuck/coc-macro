@@ -5,7 +5,7 @@ from pathlib import Path
 
 import cv2
 
-from cocmacro import autodeploy, builder_base, frames, ocr, player, templates, upgrades, vision, winctl
+from cocmacro import autodeploy, bb_walls, builder_base, frames, ocr, player, templates, upgrades, vision, winctl
 from cocmacro.config import Config
 from cocmacro.recorder import Recording
 
@@ -370,7 +370,22 @@ class RealGame:
     def farm_builder_base(self, log, check) -> str:
         """One farming visit to the Builder Base: 'ok', 'full' or 'failed'."""
         scr = _Screen(self, check)
-        return builder_base.farm(scr, self.cfg, lambda: self.storage_levels()["gold"], log, check, time.sleep)
+        spend = None
+        if self.cfg.upgrade == "walls":
+            def any_full() -> bool:
+                readings = [self.storage_levels() for _ in range(3)]
+                return (sum(r["gold"] is True for r in readings) >= 2
+                        or sum(r["elixir"] is True for r in readings) >= 2)
+
+            def spend() -> bool:
+                # like the main village: a spare builder (more than one free) takes the cheapest upgrade, and the
+                # walls are tried only while a storage is full
+                started = bb_walls.upgrade_surplus(scr, self.cfg, log, check, time.sleep)
+                if any_full():
+                    started = bb_walls.upgrade_walls(scr, self.cfg, log, check, time.sleep) or started
+                return started
+
+        return builder_base.farm(scr, self.cfg, lambda: self.storage_levels()["gold"], log, check, time.sleep, spend)
 
     def wake(self) -> None:
         winctl.wake_instance(self.win)
