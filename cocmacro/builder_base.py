@@ -3,6 +3,8 @@
 Everything is recognised by its image before anything is pressed (live 2026-11-27, frames 1296x729). Nothing here
 presses a gem or item button: 'Potenciar ejercito' / 'Potenciar heroes' (bottom left during the countdown) and 'Usar'
 (next to 'Editar ejercito') are never aimed at, and no drop point lies on them."""
+import contextlib
+
 import cv2
 import numpy as np
 
@@ -21,6 +23,7 @@ END_DIALOG_WAIT_S = 5
 QUIET_POLLS = 2          # polls in a row without waiting cards that make a pause (stage 2 comes after one)
 END_BATTLE = (0.059, 0.742)   # 'Terminar batalla', bottom left
 ABILITY_S = 20           # how often the hero card is pressed again (its ability)
+SELECT_S, DROP_GAP_S, SHOW_S = 0.05, 0.08, 0.35     # after a card, after a drop, before looking at the cards
 DROP_TRIES = 4           # drop points tried for one card before moving on to the next
 SAIL_TRIES = 4
 
@@ -166,31 +169,40 @@ def _fighting(scr) -> bool:
 
 
 def _deploy(scr, slots: list[int], turn: int, check, sleep) -> int:
-    """Drop the hero and every waiting troop, spread around the village, each one tried on further points until its
-    card stops waiting. `turn` is where the ring of points goes on from; returns the new one."""
+    """Drop the hero and every waiting troop in one burst, spread around the village, then look once and try the cards
+    still waiting on further points. The burst keeps the input channel, like the main village's: taking turns with
+    another account tap by tap costs a window switch each (live: seconds per troop). Cards are selected by their key
+    (Q, 1-8) when the screen can press keys. `turn` is where the ring of points goes on from; returns the new one."""
     if not _fighting(scr):
         return turn
-    check()
-    if scr.click(CARD_X[0], CARD_Y) is False:    # the hero: dropped, or its ability if it is already out
-        return turn                              # a tap that waited for the other account: look again first
-    sleep(0.2)
-    check()
-    scr.click(*DROPS[turn % len(DROPS)])
-    sleep(0.2)
-    for slot in slots:
-        for _ in range(DROP_TRIES):
-            check()
-            if not _fighting(scr):
+    held = getattr(scr, "held", contextlib.nullcontext)
+    tap = getattr(scr, "tap", None) or scr.click
+    press = getattr(scr, "press", None)
+    pending = [0, *slots]                    # 0 is the hero: dropped, or its ability if it is already out
+    for _try in range(DROP_TRIES):
+        with held() as got:
+            if got is False:
                 return turn
-            if scr.click(CARD_X[slot], CARD_Y) is False:
-                return turn
-            sleep(0.2)
-            turn += 5                            # five points on: neighbours in the list are neighbours on the field
-            check()
-            scr.click(*DROPS[turn % len(DROPS)])
-            sleep(0.4)
-            if slot not in waiting_cards(scr.grab()):
-                break
+            for slot in pending:
+                check()
+                if press is not None:
+                    selected = press("q" if slot == 0 else str(slot))
+                else:
+                    selected = scr.click(CARD_X[slot], CARD_Y)
+                if selected is False:        # a press that waited for the other account: look again first
+                    return turn
+                sleep(SELECT_S)
+                turn += 5                    # five points on: neighbours in the list are neighbours on the field
+                if tap(*DROPS[turn % len(DROPS)]) is False:
+                    return turn
+                sleep(DROP_GAP_S)
+        sleep(SHOW_S)                        # the cards take a moment to redraw
+        if not _fighting(scr):
+            return turn
+        waiting = waiting_cards(scr.grab())
+        pending = [s for s in pending if s in waiting]      # the hero is never pressed twice (that is its ability)
+        if not pending:
+            break
     return turn
 
 
