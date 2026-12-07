@@ -1,4 +1,5 @@
 """Builder Base farming: recognition on real captures and the visit's flow on a fake screen."""
+import contextlib
 from pathlib import Path
 
 import cv2
@@ -157,6 +158,40 @@ def test_a_lost_press_of_batalla_is_pressed_again():
 
     world = Lossy()
     assert _farm(world) == "ok" and world.attacks == bb.VISIT_ATTACKS
+
+
+def test_troops_are_dropped_in_one_held_burst_by_key():
+    """Live (0.19.1, two accounts): card by card with a wait after each, a night deployment crawled."""
+    events = []
+
+    class Burst:
+        waiting = {1, 2, 3}
+
+        def has(self, name):
+            return name == "bb_attacker"
+
+        def grab(self):
+            frame = np.zeros((729, 1296, 3), dtype=np.uint8)
+            for slot in self.waiting:
+                cx = int(bb.CARD_X[slot] * 1296)
+                frame[640:680, cx - 37:cx + 37] = (230, 140, 50)
+            return frame
+
+        @contextlib.contextmanager
+        def held(self):
+            events.append("held")
+            yield True
+            events.append("free")
+
+        def press(self, key):
+            events.append(key)
+            self.card = key
+
+        def tap(self, x, y):
+            self.waiting.discard(int(self.card) if self.card.isdigit() else 0)
+
+    bb._deploy(Burst(), [1, 2, 3], 0, lambda: None, lambda s: None)
+    assert events == ["held", "q", "1", "2", "3", "free"]
 
 
 def test_a_boat_under_the_resource_bars_is_not_pressed():
