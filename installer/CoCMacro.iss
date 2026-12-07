@@ -41,5 +41,10 @@ Source: "..\dist\CoCMacro.exe"; DestDir: "{app}"; Flags: ignoreversion
 Name: "{autoprograms}\CoC Macro"; Filename: "{app}\CoCMacro.exe"; WorkingDir: "{app}"
 Name: "{autodesktop}\CoC Macro"; Filename: "{app}\CoCMacro.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
+[UninstallDelete]
+; what the in-app updater leaves behind (the previous build); data\ is not listed on purpose
+Type: files; Name: "{app}\CoCMacro.old.exe"
+Type: files; Name: "{app}\CoCMacro.new.exe"
+
 [Run]
 Filename: "{app}\CoCMacro.exe"; Description: "{cm:LaunchProgram,CoC Macro}"; Flags: nowait postinstall skipifsilent
