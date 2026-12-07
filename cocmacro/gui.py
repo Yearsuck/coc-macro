@@ -1284,6 +1284,10 @@ class App:
 
 def main():
     root = tk.Tk()
+    try:
+        root.iconbitmap(default=str(Path(__file__).with_name("webui") / "icon.ico"))   # every window of the app
+    except tk.TclError:
+        pass                                    # no icon is no reason to stay closed
     DATA.mkdir(exist_ok=True)
     flag = DATA / "accepted.flag"
     if not flag.exists():
