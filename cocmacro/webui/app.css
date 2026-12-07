@@ -63,9 +63,17 @@ html, body {
 
 .brand-row {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  align-items: center;
   gap: 8px;
+}
+
+.brand-logo {
+  width: 28px;
+  height: 28px;
+}
+
+.brand-version {
+  margin-left: auto;
 }
 
 .brand-title {
