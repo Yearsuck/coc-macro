@@ -14,6 +14,7 @@ python -m cocmacro                         # run from source
 python -m pytest                           # unit tests (766 collected, integration excluded)
 python -m pytest -m integration            # needs the game window open: never in an agent run
 powershell -File scripts\build_exe.ps1     # dist\CoCMacro.exe (PyInstaller, one file)
+powershell -File scripts\build_installer.ps1  # dist\CoCMacro-Setup.exe (Inno Setup 6, wraps that exe)
 ```
 
 
@@ -44,7 +45,7 @@ Gitflow is global (`develop` integration, `main` released, `feature|fix|chore/<s
 Commits, no trailers). Specific here: no CI exists, so run `python -m pytest` before every push. A release
 commit `chore(release): X.Y.Z` bumps three places: `cocmacro/__init__.py` (`__version__`), `pyproject.toml`
 and the `__version__` mention in `docs/architecture.md` (search for the old version); then merge to `main`, tag `vX.Y.Z`, build the exe and
-publish it on GitHub Releases (the in-app updater reads Releases and checks the SHA-256). Always ask first.
+build the installer, publish both on GitHub Releases (the in-app updater downloads `CoCMacro.exe` and checks its SHA-256: keep that asset and its name). Always ask first.
 
 <!-- ai-hub:delegation:start -->
 ## Delegation (orchestrating agents only)
