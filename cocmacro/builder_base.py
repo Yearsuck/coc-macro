@@ -335,6 +335,8 @@ def farm(scr, cfg: Config, gold_full, log, check, sleep, spend=None) -> str:
     if scr.has("bb_home"):
         if spend is not None and result != "failed":
             spend()
+        if result == "full" and spend is not None and sum(gold_full() is True for _ in range(3)) < 2:
+            result = "ok"                       # the walls took the gold: there is room to farm again
         _collect_cart(scr, log, check, sleep)
         if not _sail(scr, "battle", PAN_BB, log, check, sleep):
             return "failed"

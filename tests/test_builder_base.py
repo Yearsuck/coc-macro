@@ -202,6 +202,12 @@ def test_a_card_whose_art_fills_the_body_still_counts_as_waiting():
     assert bb.waiting_cards(frame) == [6]
 
 
+def test_a_visit_that_spent_the_full_gold_is_not_reported_full():
+    """Live: the walls spent the gold and the bot still waited five minutes as if the storage were full."""
+    gold = {"full": True}
+    assert _farm(World(), full=lambda: gold["full"], spend=lambda: gold.update(full=False)) == "ok"
+
+
 def test_a_boat_under_the_resource_bars_is_not_pressed():
     """Live: in the Builder Base the boat can sit under the gem '+'; the camera is moved first."""
     world = World(boat=(0.86, 0.18))
