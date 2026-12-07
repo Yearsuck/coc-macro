@@ -551,7 +551,7 @@ class Controller:
                 cfg.surrender_pct = surrender_pct
                 cfg.surrender_time_s = surrender_time_s
                 cfg.village = village
-                cfg.upgrade = upgrade
+                cfg.upgrade = vm.upgrade_to_save(village, upgrade, cfg.upgrade)
                 if "deployment" in rules and str(rules["deployment"]):
                     cfg.deployment = str(rules["deployment"])
                 if "stop_when_full" in rules:

@@ -138,6 +138,14 @@ def upgrades_for(village: str) -> list[tuple[str, str]]:
     return [(k, v) for k, v in UPGRADES if village != "builder" or k in NIGHT_UPGRADE_HELP]
 
 
+def upgrade_to_save(village: str, picked: str, saved: str) -> str:
+    """What to store when a window sends `picked`. A saved choice the village does not offer is shown as 'none':
+    that echo must not erase it, or visiting the night village would forget the main village's choice."""
+    if picked == "none" and saved not in dict(upgrades_for(village)):
+        return saved
+    return picked
+
+
 def upgrade_help(upgrade: str, village: str = "main") -> str:
     texts = NIGHT_UPGRADE_HELP if village == "builder" else UPGRADE_HELP
     return texts.get(upgrade, texts["none"])
