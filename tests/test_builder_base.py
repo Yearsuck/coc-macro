@@ -194,6 +194,14 @@ def test_troops_are_dropped_in_one_held_burst_by_key():
     assert events == ["held", "q", "1", "2", "3", "free"]
 
 
+def test_a_card_whose_art_fills_the_body_still_counts_as_waiting():
+    """Live: the P.E.K.K.A leaves little blue around it; only the left edge of its card is free."""
+    frame = np.zeros((729, 1296, 3), dtype=np.uint8)
+    cx = int(bb.CARD_X[6] * 1296)
+    frame[658:674, cx - 36:cx - 26] = (230, 140, 50)       # the left edge of the body
+    assert bb.waiting_cards(frame) == [6]
+
+
 def test_a_boat_under_the_resource_bars_is_not_pressed():
     """Live: in the Builder Base the boat can sit under the gem '+'; the camera is moved first."""
     world = World(boat=(0.86, 0.18))
