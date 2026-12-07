@@ -311,28 +311,35 @@ def _collect_cart(scr, log, check, sleep) -> None:
     log("Carro de elixir revisado")
 
 
-def farm(scr, cfg: Config, gold_full, log, check, sleep, spend=None) -> str:
+def farm(scr, cfg: Config, gold_full, log, check, sleep, spend=None, stay=False) -> str:
     """One visit: from the main village to the Builder Base, up to VISIT_ATTACKS attacks, the cart, and back.
     'full' (the Builder Base gold storage is full: no reason to come again), 'ok' (more to farm later) or 'failed'.
     `gold_full()` reads the storage bar of whatever village is on screen. `spend()`, if given, spends on upgrades (the caller
-    decides what: surplus builders, walls for a full storage), before the attacks and again before the cart."""
+    decides what: surplus builders, walls for a full storage), before the attacks and again before the cart.
+    `stay` (only the night village is farmed): batch after batch without sailing home, until the gold is full or an
+    attack fails; a failure after some good attacks is 'ok', so that it does not add up with the next visit's."""
     if not _sail(scr, "bb_home", PAN_MAIN, log, check, sleep):
         return "failed"
     log("En la aldea pequena")
-    result = "ok"
+    result, attacks = "ok", 0
     _close_popups(scr, check, sleep)
     if spend is not None and scr.has("bb_home"):
         spend()
-    for done in range(VISIT_ATTACKS):
-        if sum(gold_full() is True for _ in range(3)) >= 2:
-            log("Oro de la aldea pequena lleno")
-            result = "full"
+    while True:
+        for _ in range(VISIT_ATTACKS):
+            check()
+            if sum(gold_full() is True for _ in range(3)) >= 2:
+                log("Oro de la aldea pequena lleno")
+                result = "full"
+                break
+            if not attack(scr, cfg, log, check, sleep):
+                result = "failed"
+                break
+            attacks += 1
+            log(f"Ataque {attacks} en la aldea pequena completado")
+        if not scr.has("bb_home"):
+            leave(scr, log, check, sleep)
             break
-        if not attack(scr, cfg, log, check, sleep):
-            result = "failed"
-            break
-        log(f"Ataque {done + 1} en la aldea pequena completado")
-    if scr.has("bb_home"):
         if spend is not None and result != "failed":
             spend()
             if result == "full":
@@ -340,8 +347,9 @@ def farm(scr, cfg: Config, gold_full, log, check, sleep, spend=None) -> str:
                 if sum(gold_full() is True for _ in range(3)) < 2:
                     result = "ok"               # the walls took the gold: there is room to farm again
         _collect_cart(scr, log, check, sleep)
+        if stay and result == "ok":
+            continue
         if not _sail(scr, "battle", PAN_BB, log, check, sleep):
             return "failed"
-    else:
-        leave(scr, log, check, sleep)
-    return result
+        break
+    return "ok" if stay and attacks and result == "failed" else result

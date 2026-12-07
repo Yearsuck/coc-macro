@@ -688,7 +688,7 @@ def test_night_walls_hold_the_input_channel(tmp_path, monkeypatch):
     monkeypatch.setattr(game.bb_walls, "upgrade_walls", record)
     monkeypatch.setattr(g, "storage_levels", lambda: {"gold": True, "elixir": False, "dark": None})
 
-    def farm(*args):
+    def farm(*args, **_):
         args[-1]()                                    # the spend hook, as a visit calls it
         return "ok"
 
