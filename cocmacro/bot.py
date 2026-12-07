@@ -15,6 +15,7 @@ BLIND_POLLS = 40         # battle polls (20 s) with no damage reading before a d
 SEARCH_TRIES = 3          # presses of Batalla / Buscar / Atacar before giving up
 SEARCH_RETRY_S = 12       # seconds to see the scout screen before pressing them again
 FULL_POLL_S = 5          # seconds between storage checks while waiting for room
+BB_FULL_RECHECK_S = 1800  # with both villages full, how long before sailing over to look at the night gold again
 CHECK_FREE_S = 300       # seconds between builder checks while full and unable to start an upgrade
 STORAGE_SETTLE = 0.6      # seconds for the HUD to settle after a window closes, before the first reading
 STORAGE_READ_GAP = 0.4   # seconds between the readings of the storage bars
@@ -94,6 +95,7 @@ class Bot:
         self._last_stuck = None
         self._farm_failures, self._farm_off = 0, False    # Builder Base farming while walls mode waits
         self._bb_full = False
+        self._bb_full_until = 0.0     # the night village was found full: no point in sailing there before this
         self._both_visit_builder = False
         self._dialog_looked = 0.0
 
@@ -899,6 +901,12 @@ class Bot:
         while not self.stop.is_set():
             stuck: _Stuck | None = None
             try:
+                if builder_phase and time.monotonic() < self._bb_full_until:
+                    builder_phase = False        # nothing to do over there a moment ago: wait here instead
+                    if self.cfg.stop_when_full:
+                        break
+                    self._wait_to_check_again()
+                    continue
                 if builder_phase:
                     self._reload_if_disconnected()
                     self._leave_results()
@@ -911,6 +919,8 @@ class Bot:
                         if not spent and not self._farm_failures:
                             break
                     failed = bool(self._farm_failures)     # one failure followed by good visits does not count
+                    if visits <= 1 and self._bb_full:
+                        self._bb_full_until = time.monotonic() + BB_FULL_RECHECK_S
                     self._farm_off, self._farm_failures = False, 0
                     builder_phase = False
                     # one visit or failures: nothing to do over there either. Without a pause the two villages
