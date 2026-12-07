@@ -117,6 +117,26 @@ def test_a_visit_ends_without_attacking_when_the_gold_is_full():
     assert _farm(world, full=lambda: True) == "full" and world.attacks == 0 and world.at == "main"
 
 
+@pytest.mark.parametrize("fail_at, outcome", [(None, "full"), (bb.VISIT_ATTACKS + 2, "ok"), (1, "failed")])
+def test_farming_only_the_night_village_never_sails_home_between_batches(fail_at, outcome, monkeypatch):
+    """Live: every VISIT_ATTACKS attacks the night-only bot sailed home and back, about a minute each time."""
+    world, trips = World(), []
+
+    def attack(*_):
+        if fail_at == world.attacks + 1:
+            return False
+        world.attacks += 1
+        return True
+
+    real_sail = bb._sail
+    monkeypatch.setattr(bb, "attack", attack)
+    monkeypatch.setattr(bb, "_sail", lambda scr, arrive, *a: trips.append(arrive) or real_sail(scr, arrive, *a))
+    assert _farm(world, full=lambda: world.attacks >= 2 * bb.VISIT_ATTACKS, stay=True) == outcome
+    assert trips == ["bb_home", "battle"]                       # one trip there, one back
+    assert world.attacks == (2 * bb.VISIT_ATTACKS if fail_at is None else fail_at - 1)
+    assert world.clicks.count(bb.CART_COLLECT) >= (fail_at is None) * 2        # the cart after every batch
+
+
 def test_spend_runs_before_the_attacks_and_before_the_cart():
     spent = []
     _farm(World(), spend=lambda: spent.append(1))

@@ -390,7 +390,8 @@ class RealGame:
                         started = bb_walls.upgrade_walls(scr, self.cfg, log, check, time.sleep) or started
                     return started
 
-        return builder_base.farm(scr, self.cfg, lambda: self.storage_levels()["gold"], log, check, time.sleep, spend)
+        return builder_base.farm(scr, self.cfg, lambda: self.storage_levels()["gold"], log, check, time.sleep, spend,
+                                 stay=self.cfg.village == "builder")
 
     def wake(self) -> None:
         winctl.wake_instance(self.win)
