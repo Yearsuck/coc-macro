@@ -608,7 +608,11 @@ class Bot:
         except Exception as e:
             self.log(f"Error en la aldea pequena: {e!r}")
             result = "failed"
-        self._leave_builder_base()                  # whatever happened, go on from the main village
+        # Only the night village is farmed: the game stays there, except as a last resort after failures in a row
+        # (the trip home and back redraws whatever was in the way).
+        night_only = self.cfg.village == "builder"
+        if not night_only or (result == "failed" and self._farm_failures + 1 >= FARM_FAIL_LIMIT - 1):
+            self._leave_builder_base()
         self.sleep(STORAGE_SETTLE)
         if result == "failed":
             self._farm_failures += 1
@@ -635,6 +639,11 @@ class Bot:
             self._dialog_looked = time.monotonic()
             if self._reload_if_disconnected():
                 raise _Interrupted("Se corto la conexion en la aldea pequena")
+
+    def _settle_builder_base(self) -> bool:
+        """True if the game is in the Builder Base: whatever was up there is closed and it stays."""
+        fn = getattr(self.game, "settle_builder_base", None)
+        return bool(fn and not self.dry_run and fn(self.log, self._check_visit))
 
     def _leave_builder_base(self) -> bool:
         """True if the Builder Base was on screen and the game is home again. Stuck there is _Stuck: no main-village
@@ -781,6 +790,8 @@ class Bot:
                 self._check()
                 if self._reload_if_disconnected():
                     continue
+                if self.cfg.village == "builder" and self._settle_builder_base():
+                    return
                 if self._leave_builder_base():
                     continue
                 # home is checked before any click so that nothing is pressed on the village
@@ -846,17 +857,18 @@ class Bot:
             return False
 
     def _night_loop(self) -> None:
-        """Builder village choice: visit the Builder Base over and over, never the main village. Ends when its gold
+        """Builder village choice: farm the Builder Base and stay there; the main village routines only run if the
+        game is found there (at the start, or after a reload). Ends when its gold
         storage is full, when visits keep failing, or on stop (F8 is the only stop if the gold bar is never read
         as full); a stuck step is recovered from like in run()."""
         recoveries = 0
         while not self.stop.is_set():
             try:
                 self._reload_if_disconnected()
-                self._leave_builder_base()
-                self._leave_results()
-                if not self.dry_run:
-                    self._close_leftover_menu()
+                if not self._settle_builder_base():
+                    self._leave_results()
+                    if not self.dry_run:
+                        self._close_leftover_menu()
                 spent = self._farm_builder_base()
                 if self._farm_off:
                     self.log("Aldea pequena terminada: paro" if spent else "Paro: la aldea pequena no responde")

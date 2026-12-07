@@ -135,12 +135,11 @@ def _close_popups(scr, check, sleep) -> None:
             sleep(2 * POLL_S)
 
 
-def leave(scr, log, check, sleep) -> bool | None:
-    """If the game is in the Builder Base (the main village routines must never run there), get out of whatever
-    screen it is on and sail home. None if it was not there, True once home, False if it is still there."""
+def settle(scr, check, sleep) -> bool | None:
+    """Get out of whatever Builder Base screen is up (a battle, its result, a popup) and stay over there. None if the
+    game is not in the Builder Base."""
     if not in_builder_base(scr):
         return None
-    log("Estoy en la aldea pequena: vuelvo a la principal")
     if scr.has("bb_attacker") and not scr.has("bb_back"):
         _wait(scr, "bb_back", BATTLE_WAIT_S, check, sleep)       # let the battle end by itself
     back = _result_button(scr)
@@ -149,6 +148,16 @@ def leave(scr, log, check, sleep) -> bool | None:
         scr.click(*back)
         sleep(5 * POLL_S)
     _close_popups(scr, check, sleep)
+    return True
+
+
+def leave(scr, log, check, sleep) -> bool | None:
+    """If the game is in the Builder Base (the main village routines must never run there), get out of whatever
+    screen it is on and sail home. None if it was not there, True once home, False if it is still there."""
+    if not in_builder_base(scr):
+        return None
+    log("Estoy en la aldea pequena: vuelvo a la principal")
+    settle(scr, check, sleep)
     return _sail(scr, "battle", PAN_BB, log, check, sleep)
 
 
@@ -316,8 +325,9 @@ def farm(scr, cfg: Config, gold_full, log, check, sleep, spend=None, stay=False)
     'full' (the Builder Base gold storage is full: no reason to come again), 'ok' (more to farm later) or 'failed'.
     `gold_full()` reads the storage bar of whatever village is on screen. `spend()`, if given, spends on upgrades (the caller
     decides what: surplus builders, walls for a full storage), before the attacks and again before the cart.
-    `stay` (only the night village is farmed): batch after batch without sailing home, until the gold is full or an
-    attack fails; a failure after some good attacks is 'ok', so that it does not add up with the next visit's."""
+    `stay` (only the night village is farmed): batch after batch until the gold is full or an attack fails, and the
+    game is left over there. A failure after some good attacks is 'ok', so that it does not add up with the next
+    visit's."""
     if not _sail(scr, "bb_home", PAN_MAIN, log, check, sleep):
         return "failed"
     log("En la aldea pequena")
@@ -338,7 +348,8 @@ def farm(scr, cfg: Config, gold_full, log, check, sleep, spend=None, stay=False)
             attacks += 1
             log(f"Ataque {attacks} en la aldea pequena completado")
         if not scr.has("bb_home"):
-            leave(scr, log, check, sleep)
+            if not stay:
+                leave(scr, log, check, sleep)
             break
         if spend is not None and result != "failed":
             spend()
@@ -347,8 +358,10 @@ def farm(scr, cfg: Config, gold_full, log, check, sleep, spend=None, stay=False)
                 if sum(gold_full() is True for _ in range(3)) < 2:
                     result = "ok"               # the walls took the gold: there is room to farm again
         _collect_cart(scr, log, check, sleep)
-        if stay and result == "ok":
-            continue
+        if stay:
+            if result == "ok":
+                continue
+            break
         if not _sail(scr, "battle", PAN_BB, log, check, sleep):
             return "failed"
         break
