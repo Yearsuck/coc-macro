@@ -390,10 +390,15 @@ class RealGame:
                         started = bb_walls.upgrade_walls(scr, self.cfg, log, check, time.sleep) or started
                     return started
 
-        return builder_base.farm(scr, self.cfg, lambda: self.storage_levels()["gold"], log, check, time.sleep, spend)
+        return builder_base.farm(scr, self.cfg, lambda: self.storage_levels()["gold"], log, check, time.sleep, spend,
+                                 stay=self.cfg.village == "builder")
 
     def wake(self) -> None:
         winctl.wake_instance(self.win)
+
+    def settle_builder_base(self, log, check) -> bool | None:
+        """Close what is up in the Builder Base and stay there. None if the game is not there."""
+        return builder_base.settle(_Screen(self, check), check, time.sleep)
 
     def leave_builder_base(self, log, check) -> bool | None:
         """Sail home if the Builder Base is on screen. None if it was not, False if it could not get out."""

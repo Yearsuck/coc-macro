@@ -1182,9 +1182,10 @@ def test_on_stuck_called_in_night_loop():
         def farm_builder_base(self, log, check):
             return "full"
 
-        def leave_builder_base(self, log, check):
+        def settle_builder_base(self, log, check):
             self.calls += 1
-            return False if self.calls == 1 else None       # first time it cannot get out: stuck
+            if self.calls == 1:                             # the first look at the screen breaks: stuck
+                raise RuntimeError("aldea pequena")
 
     g = NightStuck()
     g.why_not = lambda s: f"why {s}"
