@@ -176,6 +176,15 @@ def _bar_button(scr: Screen, names: tuple[str, ...], row: float, sleep) -> tuple
     return None
 
 
+def _bar_marks(scr: Screen, cfg: Config, sleep):
+    """(coin, take one): where the gold coin on the price and the 'Eliminar muro' button are drawn, None when not
+    seen. Both are drawn on the multi-wall bar; the single-wall bar has the coin and no take-one."""
+    price = cfg.regions["wall_cost_gold"]
+    coin = _bar_button(scr, ("wall_coin",), (price[1] + price[3]) / 2, sleep)
+    take = _bar_button(scr, WALL_TAKE_ONE, cfg.buttons["wall_remove"][1], sleep)
+    return coin, take
+
+
 def _upgrade_selected_walls(scr: Screen, cfg: Config, resource: str, log, check, sleep) -> str:
     """With a wall selected: open the multi-wall panel, add walls while the price is payable and confirm the
     upgrade with `resource`. 'started' (a batch was confirmed), 'nothing' (could not start one; the view is
@@ -190,6 +199,38 @@ def _upgrade_selected_walls(scr: Screen, cfg: Config, resource: str, log, check,
     check()
     scr.click(*at("wall_more"))
     sleep(CLICK_DELAY)
+
+    # A wall with no other wall of its level next to it cannot open the multi-wall bar ('No hay mas muros de ese
+    # nivel que poder anadir', live 2026-12-20: every pass failed for hours). The single-wall bar is still on screen
+    # then: its own Mejorar button upgrades that one wall. Pressed only on positive evidence, measured like the
+    # multi-wall bar: the coin is seen, the take-one button is not, the layout the coin gives is the one the bar
+    # shift gave, and elixir needs its drop beside the coin.
+    coin, take = _bar_marks(scr, cfg, sleep) if scr.has("wall_panel") else (None, True)
+    if coin is not None and take is None:
+        coin_shift = coin[0] - COIN_DX - cfg.buttons["wall_up_gold"][0]
+        if abs(coin_shift - shift) > WALL_BAR_PITCH / 4:
+            log("No reconozco los botones de la barra de muros: no pulso nada")
+            _reset_view(scr, cfg, check, sleep)
+            return "nothing"
+        if resource == "elixir":
+            drop = _bar_button(scr, ("wall_drop",), coin[1], sleep)
+            if not (drop and abs(drop[0] - coin[0] - WALL_BAR_PITCH) <= DROP_X_TOL):
+                log("Este muro no se mejora con elixir: no pulso nada")
+                _reset_view(scr, cfg, check, sleep)
+                return "nothing"
+
+        def lone_at(name: str) -> tuple[float, float]:
+            x, y = cfg.buttons[name]
+            return x + coin_shift, y
+
+        x0, y0, x1, y1 = cfg.regions[f"wall_cost_{resource}"]
+        inset = min(PRICE_INSET_X, (x1 - x0) * 0.1)
+        if vision.cost_is_red(scr.grab(), (x0 + coin_shift + inset, y0, x1 + coin_shift - inset, y1)):
+            log(f"Muro suelto: no se puede pagar con {resource}")
+            _reset_view(scr, cfg, check, sleep)
+            return "nothing"
+        log(f"Muro suelto: lo mejoro con su propia barra ({resource})")
+        return _press_wall_upgrade(scr, cfg, resource, lone_at, log, check, sleep, single=True)
 
     # The multi-wall bar changes shape: '+10' is only there with ten or more walls left to add, so its buttons are
     # not where the bar of a single wall said they would be (live 2026-11-27: with two walls of a level the clicks
@@ -281,37 +322,7 @@ def _upgrade_selected_walls(scr: Screen, cfg: Config, resource: str, log, check,
             _reset_view(scr, cfg, check, sleep)
             return "nothing"
 
-    # Gems are never spent: Mejorar is only pressed with a payable price (checked just above) and only
-    # the exact "Mejorar muros" dialog is confirmed below
-    target = at(f"wall_up_{resource}")
-    item = vision.item_button_span(scr.grab())
-    if item is not None and item[0] - ITEM_MARGIN <= target[0] <= item[1] + ITEM_MARGIN:
-        # Whatever the layout measurement said, never press the item button: it spends a wall ring.
-        log(f"El clic de {resource} caeria sobre el boton de mejorar con objeto: no pulso nada")
-        _reset_view(scr, cfg, check, sleep)
-        return "nothing"
-    check()
-    scr.click(*target)
-    sleep(CLICK_DELAY)
-
-    # Only the exact "Mejorar muros" dialog is confirmed (its title must be on screen)
-    sleep(0.8)
-    if _dismiss_no_builder(scr, cfg, log, check, sleep):
-        return "abort"
-    pos = scr.find("confirm_upgrade") if scr.has("walls_dialog") else None
-    if pos is None:
-        log(f"No aparece el dialogo de mejora de muros ({resource})")
-        _reset_view(scr, cfg, check, sleep)
-        return "nothing"
-    check()
-    scr.click(*pos)
-    sleep(CLICK_DELAY + 0.6)
-    if _dismiss_no_builder(scr, cfg, log, check, sleep):
-        return "abort"
-    # The game is still animating the batch that just started (live: the next pass found no wall panel at
-    # the very spot that worked a minute later), and the next resource needs no selection left over.
-    _reset_view(scr, cfg, check, sleep)
-    return "started"
+    return _press_wall_upgrade(scr, cfg, resource, at, log, check, sleep)
 
 
 def upgrade_walls(scr: Screen, cfg: Config, log, check, sleep) -> bool:
@@ -399,6 +410,8 @@ RESOURCE_FILTERS = (("filter_gold", "filter_gold_on"), ("filter_elixir", "filter
 WALL_ROW = "wall_row_name"
 LIST_SCROLL = (0.87, 0.80, 0.87, 0.30)    # a drag inside the list from low to high: scrolls the list down
 MAX_WALL_SCROLLS = 8      # drags to look for a wall row in one list (the walls sit near the top: a few are enough)
+SINGLE_WALL_BUTTON_AREA = (0.55, 0.78, 0.90, 0.95)    # where the green 'Confirmar' button of one wall's window is
+SINGLE_WALL_ICON_SHARE = 0.08                          # measured: the right share of that wide button shows 0.12 of elixir, 0.0 of gold
 MAX_LEVEL_PASSES = 3      # batches of one resource in one call: a batch may use up the cheapest wall level
 LIST_NAME_X_MIN = vision.LIST_X[0] - 0.08     # the name column starts at ~0.78, left of the list's price column
 # Rows the user never wants upgraded (siege machines that the 'Heroe' filter also lists): matched by their name text.
@@ -736,3 +749,45 @@ def upgrade_busy(scr: Screen, cfg: Config, log, check, sleep, only=None, keep=No
         return started
     finally:
         _close_menu(scr, cfg, check, sleep)
+
+
+def _press_wall_upgrade(scr: Screen, cfg: Config, resource: str, at, log, check, sleep, single: bool = False) -> str:
+    """Press the `resource` Mejorar button of the wall bar on screen and confirm the 'Mejorar muros' dialog.
+    'started', 'nothing' (the view is reset) or 'abort' (no free builder)"""
+
+    # Gems are never spent: Mejorar is only pressed with a payable price (checked just above) and only
+    # the exact "Mejorar muros" dialog is confirmed below
+    target = at(f"wall_up_{resource}")
+    item = vision.item_button_span(scr.grab())
+    if item is not None and item[0] - ITEM_MARGIN <= target[0] <= item[1] + ITEM_MARGIN:
+        # Whatever the layout measurement said, never press the item button: it spends a wall ring.
+        log(f"El clic de {resource} caeria sobre el boton de mejorar con objeto: no pulso nada")
+        _reset_view(scr, cfg, check, sleep)
+        return "nothing"
+    check()
+    scr.click(*target)
+    sleep(CLICK_DELAY)
+
+    # Only the exact "Mejorar muros" dialog is confirmed (its title must be on screen)
+    sleep(0.8)
+    if _dismiss_no_builder(scr, cfg, log, check, sleep):
+        return "abort"
+    pos = scr.find("confirm_upgrade") if scr.has("walls_dialog") else None
+    if pos is None and single and not scr.has("walls_dialog") and scr.has("wall_single_title"):
+        # One wall opens '¿Mejorar tu Muro al nivel N?', not the multi-wall dialog: only with that title on screen is
+        # its green button read, and only pressed with the resource's own icon on it (never gems)
+        from cocmacro import bb_walls
+        pos = bb_walls.cost_button(scr.grab(), resource, SINGLE_WALL_BUTTON_AREA, SINGLE_WALL_ICON_SHARE)
+    if pos is None:
+        log(f"No aparece el dialogo de mejora de muros ({resource})")
+        _reset_view(scr, cfg, check, sleep)
+        return "nothing"
+    check()
+    scr.click(*pos)
+    sleep(CLICK_DELAY + 0.6)
+    if _dismiss_no_builder(scr, cfg, log, check, sleep):
+        return "abort"
+    # The game is still animating the batch that just started (live: the next pass found no wall panel at
+    # the very spot that worked a minute later), and the next resource needs no selection left over.
+    _reset_view(scr, cfg, check, sleep)
+    return "started"

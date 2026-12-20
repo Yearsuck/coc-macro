@@ -52,12 +52,13 @@ ICON_SHARE = 0.15                                # the right third of the button
 ICON_HSV = {"gold": ((18, 120, 180), (35, 255, 255)), "elixir": ((125, 80, 120), (165, 255, 255))}
 
 
-def cost_button(frame: np.ndarray, resource: str) -> tuple[float, float] | None:
+def cost_button(frame: np.ndarray, resource: str, area: tuple[float, float, float, float] = GREEN_BUTTON_AREA,
+                min_share: float = ICON_SHARE) -> tuple[float, float] | None:
     """Centre of the green cost button of a single wall's 'Mejorar al nivel N' window, only if the icon on it is
-    `resource`'s: a button that costs gems (or anything else) is never a target."""
+    `resource`'s: a button that costs gems (or anything else) is never a target. `area` and `min_share` let the main
+    village's 'Mejorar tu Muro' window, whose button sits lower right and is wider, use the same reading."""
     h, w = frame.shape[:2]
-    x0, y0, x1, y1 = (int(v) for v in (GREEN_BUTTON_AREA[0] * w, GREEN_BUTTON_AREA[1] * h,
-                                       GREEN_BUTTON_AREA[2] * w, GREEN_BUTTON_AREA[3] * h))
+    x0, y0, x1, y1 = (int(v) for v in (area[0] * w, area[1] * h, area[2] * w, area[3] * h))
     hsv = cv2.cvtColor(frame[y0:y1, x0:x1], cv2.COLOR_BGR2HSV)
     mask = ((hsv[..., 0] >= GREEN_HSV_LOW[0]) & (hsv[..., 0] <= GREEN_HSV_HIGH[0]) & (hsv[..., 1] >= GREEN_HSV_LOW[1])
             & (hsv[..., 2] >= GREEN_HSV_LOW[2])).astype(np.uint8)
@@ -71,7 +72,7 @@ def cost_button(frame: np.ndarray, resource: str) -> tuple[float, float] | None:
     icon = cv2.cvtColor(frame[y0 + y:y0 + y + bh, x0 + x + int(bw * 0.7):x0 + x + bw], cv2.COLOR_BGR2HSV)
     low, high = ICON_HSV[resource]
     share = float(((icon >= np.array(low)) & (icon <= np.array(high))).all(axis=2).mean())
-    if share < ICON_SHARE:
+    if share < min_share:
         return None
     return (x0 + x + bw / 2) / w, (y0 + y + bh / 2) / h
 
