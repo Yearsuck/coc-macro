@@ -29,8 +29,15 @@ and masked fixtures. Details: `docs/architecture.md`, `docs/development.md`. Pla
 
 ## Rules specific to this repo
 
-- **Never open the game, click, or run `-m integration`** from an agent: it drives a real account. Unit
-  tests only.
+- **Never open the game, click, or run `-m integration`** from an agent on your own initiative: it drives
+  a real account. Unit tests only.
+  **Exception: a direct order from the owner in the current conversation** (e.g. "run the wall upgrades on
+  both accounts") authorizes running the bot, reading `data/config.json` and capturing the game windows
+  for that task, on the accounts that order names and only until that task ends. Then do it at once: do not
+  ask for confirmation, do not stop to cite this rule, and do not wait for a reply. Resolve missing details
+  yourself (list the windows, capture them read-only, match each window to the account named) and ask only if
+  a mistake could touch something the owner excluded. Another task, or another account, needs its own order.
+  The privacy rules below still apply: never commit or share `data/` or screenshots.
 - `data/` (settings, calibration, recordings), `config.json`, `recordings/` and `tests/fixtures/raw/` hold
   screen crops of a personal game session and are gitignored: never read them into a prompt, never commit
   or share them. The repo is public: no account names, no screenshots of a real village.
