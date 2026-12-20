@@ -199,6 +199,148 @@ def test_walls_normal_upgrade_both_resources(monkeypatch):
     assert names[16] == "wall_up_elixir"
 
 
+def _single_bar_screen(drop=True):
+    """A wall with no neighbour: 'Mejorar mas' opens nothing, the single-wall bar stays (the coin, no take-one) and
+    pressing Mejorar opens the wall's own window, which covers the bar."""
+    find = {"wall_take_one": None}
+    if not drop:
+        find["wall_drop"] = None
+    scr = FakeScreen(has_templates={"gem_cost": False, "walls_dialog": False}, find_templates=find)
+
+    def bar_visible() -> bool:                      # a Mejorar press covers the bar until the next wall is selected
+        names = scr.click_names
+        last_up = max((i for i, n in enumerate(names) if n.startswith("wall_up")), default=-1)
+        last_spot = max((i for i, n in enumerate(names) if n == "wall_spot"), default=-1)
+        return last_spot > last_up
+
+    scr._has["wall_panel"] = bar_visible
+    scr._has["wall_single_title"] = lambda: not bar_visible() and any(n.startswith("wall_up") for n in scr.click_names)
+    return scr
+
+
+def _confirm_button(monkeypatch, at=(0.70, 0.87)):
+    """Replaces the green-button reading; the calls it gets are recorded."""
+    from cocmacro import bb_walls
+    calls = []
+
+    def fake(_frame, resource, *args):
+        calls.append((resource, args))
+        return at
+
+    monkeypatch.setattr(bb_walls, "cost_button", fake)
+    return calls
+
+
+def test_walls_lone_wall_is_upgraded_with_its_own_bar_and_window(monkeypatch):
+    """No multi-wall bar after 'Mejorar mas': press the single bar's own Mejorar button, add and remove nothing, and
+    confirm the wall's own window by its green button read with the single-wall area and icon share."""
+    monkeypatch.setattr(vision, "cost_is_red", lambda _frame, _region: False)
+    calls = _confirm_button(monkeypatch)
+    scr = _single_bar_screen()
+    logs: list[str] = []
+
+    result = upgrade_walls(scr, _cfg(), logs.append, lambda: None, _nop_sleep)
+
+    assert result is True
+    names = scr.click_names
+    assert "wall_add1" not in names and "wall_remove" not in names
+    assert names[:4] == ["wall_spot", "wall_more", "wall_up_gold", "(0.700,0.870)"]
+    assert "wall_up_elixir" in names
+    assert calls and all(args == (upgrades.SINGLE_WALL_BUTTON_AREA, upgrades.SINGLE_WALL_ICON_SHARE) for _r, args in calls)
+    assert not any("No reconozco" in m for m in logs)
+
+
+def test_walls_lone_wall_elixir_needs_the_drop_beside_the_coin(monkeypatch):
+    """A gold-only wall draws no elixir button: its calibrated place may hold something else (a gem button)."""
+    monkeypatch.setattr(vision, "cost_is_red", lambda _frame, _region: False)
+    _confirm_button(monkeypatch)
+    scr = _single_bar_screen(drop=False)
+
+    upgrade_walls(scr, _cfg(), lambda s: None, lambda: None, _nop_sleep)
+
+    assert "wall_up_gold" in scr.click_names
+    assert "wall_up_elixir" not in scr.click_names
+
+
+def test_walls_lone_wall_with_a_bar_off_its_calibrated_place_presses_nothing(monkeypatch):
+    """The coin says the bar is not where the shift put it: the buttons are not where they were calibrated."""
+    monkeypatch.setattr(vision, "cost_is_red", lambda _frame, _region: False)
+    _confirm_button(monkeypatch)
+    scr = _single_bar_screen()
+    cfg = _cfg()
+    price = cfg.regions["wall_cost_gold"]
+    scr._find["wall_coin"] = (cfg.buttons["wall_up_gold"][0] + COIN_DX + 0.05, (price[1] + price[3]) / 2)
+    logs: list[str] = []
+
+    result = upgrade_walls(scr, cfg, logs.append, lambda: None, _nop_sleep)
+
+    assert result is False
+    assert not any(n.startswith("wall_up") for n in scr.click_names)
+    assert any("No reconozco" in m for m in logs)
+
+
+def test_walls_lone_wall_too_expensive_presses_nothing(monkeypatch):
+    monkeypatch.setattr(vision, "cost_is_red", lambda _frame, _region: True)
+    _confirm_button(monkeypatch)
+    scr = _single_bar_screen()
+
+    result = upgrade_walls(scr, _cfg(), lambda s: None, lambda: None, _nop_sleep)
+
+    assert result is False
+    assert not any(n.startswith("wall_up") for n in scr.click_names)
+
+
+def test_walls_lone_wall_window_without_the_resource_icon_is_not_confirmed(monkeypatch):
+    monkeypatch.setattr(vision, "cost_is_red", lambda _frame, _region: False)
+    _confirm_button(monkeypatch, at=None)
+    scr = _single_bar_screen()
+    logs: list[str] = []
+
+    result = upgrade_walls(scr, _cfg(), logs.append, lambda: None, _nop_sleep)
+
+    assert result is False
+    assert "(0.700,0.870)" not in scr.click_names
+    assert any("No aparece el dialogo de mejora de muros" in m for m in logs)
+
+
+def test_walls_lone_wall_confirm_needs_the_title_of_its_window(monkeypatch):
+    """Any other popup with a green gold or elixir button must not be pressed: the window's title has to be seen."""
+    monkeypatch.setattr(vision, "cost_is_red", lambda _frame, _region: False)
+    calls = _confirm_button(monkeypatch)
+    scr = _single_bar_screen()
+    scr._has["wall_single_title"] = False
+
+    upgrade_walls(scr, _cfg(), lambda s: None, lambda: None, _nop_sleep)
+
+    assert calls == [] and "(0.700,0.870)" not in scr.click_names
+
+
+def test_the_title_template_of_the_single_wall_window_is_shipped():
+    assert (defaults.DIR / "wall_single_title.png").is_file()
+
+
+def test_the_title_template_is_found_where_it_is_drawn_and_not_on_a_plain_frame():
+    """The shipped crop goes through the real matcher: pasted into a frame it passes the cut, a plain frame does not."""
+    import numpy as np
+    tpl = cv2.imread(str(defaults.DIR / "wall_single_title.png"))
+    frame = np.full((729, 1296, 3), (60, 80, 100), dtype=np.uint8)
+    frame[30:30 + tpl.shape[0], 540:540 + tpl.shape[1]] = tpl
+    assert templates.match(frame, "wall_single_title", defaults.DIR)
+    assert not templates.match(np.full((729, 1296, 3), (60, 80, 100), dtype=np.uint8), "wall_single_title", defaults.DIR)
+
+
+def test_walls_lone_wall_confirm_is_not_read_while_the_multi_wall_dialog_is_up(monkeypatch):
+    """With the multi-wall dialog on screen the green button is that dialog's, not a lone wall's window."""
+    monkeypatch.setattr(vision, "cost_is_red", lambda _frame, _region: False)
+    calls = _confirm_button(monkeypatch)
+    scr = _single_bar_screen()
+    scr._has["walls_dialog"] = True
+
+    upgrade_walls(scr, _cfg(), lambda s: None, lambda: None, _nop_sleep)
+
+    assert calls == [] and "(0.700,0.870)" not in scr.click_names
+
+
 def test_walls_panel_absent_returns_false(monkeypatch):
     """Wall panel absent -> no add/remove/upgrade clicks, returns False."""
     monkeypatch.setattr(vision, "cost_is_red", lambda _f, _r: False)

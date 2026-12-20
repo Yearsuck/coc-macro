@@ -94,6 +94,19 @@ def test_the_cost_button_is_only_found_with_the_asked_resource_on_it(icon, resou
         assert at == pytest.approx((0.5, 0.82), abs=0.02)
 
 
+def test_the_cost_button_can_be_read_in_another_area_with_a_smaller_icon_share():
+    """The main village's window has its button lower right: same colours, a wider button, a smaller icon share."""
+    frame = np.full((H, W, 3), (200, 205, 205), dtype=np.uint8)
+    frame[int(0.81 * H):int(0.93 * H), int(0.62 * W):int(0.78 * W)] = (40, 200, 90)
+    frame[int(0.84 * H):int(0.90 * H), int(0.745 * W):int(0.76 * W)] = (200, 60, 170)
+    area = (0.55, 0.78, 0.90, 0.95)
+    assert bb_walls.cost_button(frame, "elixir") is None                  # the default area clips the button
+    assert bb_walls.cost_button(frame, "elixir", area, 0.5) is None       # too little of the button shows the icon
+    at = bb_walls.cost_button(frame, "elixir", area, 0.05)
+    assert at == pytest.approx((0.70, 0.87), abs=0.02)
+    assert bb_walls.cost_button(frame, "gold", area, 0.05) is None
+
+
 def test_rows_are_looked_for_in_every_look_of_the_word():
     """The word 'Muro' is drawn in two looks in the Builder Base list: a hit of either counts, top to bottom."""
     from cocmacro import upgrades
