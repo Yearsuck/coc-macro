@@ -234,6 +234,21 @@ def test_a_boat_under_the_resource_bars_is_not_pressed():
     assert _farm(world, full=lambda: True) == "full" and (0.86, 0.18) not in world.clicks and world.drags >= 1
 
 
+def test_a_boat_low_in_the_main_village_is_pressed():
+    """Live 2026-12-20: in a village whose boat sits at the bottom left (y 0.88) the sail failed for ever: it was out of
+    the area where a boat may be tapped, though the template matched at 0.80."""
+    world = World(boat=(0.243, 0.878))
+    _farm(world, full=lambda: True)
+    assert (0.243, 0.878) in world.clicks
+
+
+def test_a_boat_match_on_the_batalla_button_is_not_pressed():
+    """The low area starts right of the Batalla button (centre 0.075, edge 0.10)."""
+    world = World(boat=(0.12, 0.88))
+    _farm(world, full=lambda: True)
+    assert (0.12, 0.88) not in world.clicks
+
+
 def test_cart_is_found_when_only_small_template_matches():
     world = World()
     world.small_cart = True

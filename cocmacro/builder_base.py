@@ -45,8 +45,11 @@ DROPS = ((0.154, 0.549), (0.139, 0.453), (0.208, 0.370), (0.231, 0.288), (0.324,
 WAITING_HSV_LOW, WAITING_HSV_HIGH = (95, 120, 120), (125, 255, 255)
 WAITING_MIN_SHARE = 0.4
 CARD_STRIP = (-0.027, -0.021, 0.906, 0.921)    # x offsets from the card centre, y from / to
-# The boat is only tapped here: above it lie the resource bars and the gem '+', around it the game's own buttons.
+# The boat is only tapped here: above it lie the resource bars and the gem '+', around it the game's own buttons. Some
+# villages draw it low at the bottom left (live 2026-12-20: y 0.88, template 0.80), so that corner reaches down to
+# 0.90, clear of the bottom bar's round buttons and starting right of the Batalla button (centre 0.075, edge 0.10).
 BOAT_AREA = (0.13, 0.28, 0.90, 0.80)
+BOAT_AREA_LOW = (0.14, 0.80, 0.40, 0.90)
 BOATS = ("boat", "boat_far", "boat_bb")
 # The elixir cart with its elixir bubble, and its body alone at two zooms: the bubble is not always drawn.
 CARTS = ("bb_cart", "bb_cart_body", "bb_cart_small")
@@ -83,7 +86,7 @@ def _boat(scr):
     """Where the boat can be tapped, if it can. It is drawn smaller in the main village (the camera goes farther out)."""
     for name in BOATS:
         at = scr.find(name)
-        if at is not None and BOAT_AREA[0] <= at[0] <= BOAT_AREA[2] and BOAT_AREA[1] <= at[1] <= BOAT_AREA[3]:
+        if at is not None and any(a[0] <= at[0] <= a[2] and a[1] <= at[1] <= a[3] for a in (BOAT_AREA, BOAT_AREA_LOW)):
             return at
     return None
 
