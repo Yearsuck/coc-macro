@@ -15,6 +15,7 @@ from cocmacro.config import Config
 EVENTS_BUTTON = (0.204, 0.940)      # the calendar in the bottom toolbar
 CLOSE_GAMES = (0.888, 0.064)        # X of the Clan Games window
 CLOSE_EVENTS = (0.824, 0.073)       # X of the 'Eventos' window
+CLOSE_PROFILE = (0.845, 0.112)      # X of the player's profile
 NEUTRAL = (0.193, 0.549)            # the games window's left panel: closes a popup, presses nothing
 EVENTS_DRAG = ((0.49, 0.85), (0.49, 0.34))
 BOARD_DRAG = ((0.61, 0.69), (0.61, 0.21))
@@ -23,6 +24,7 @@ GRID = (0.355, 0.165, 0.865, 0.755)
 TABS = (0.32, 0.03, 0.74, 0.10)
 SCORE = (0.11, 0.875, 0.29, 0.925)
 EVENT_SCROLLS = 3
+OPEN_TRIES = 3
 SETTLE_S = 1.5
 READ_TRIES = 3
 POPUP_SHARE = 0.4
@@ -156,16 +158,20 @@ class Board:
         screen was not the village)."""
         if self.is_open():
             self.close()
-        self._tap(*EVENTS_BUTTON, wait=2 * SETTLE_S)
+        lines = self._events()
+        if lines is None:
+            return False
         seen = False
-        for _ in range(EVENT_SCROLLS):
-            lines = self.read_lines(self.scr.grab())
-            if not any("ventos" in t.lower() for t, _, _ in lines):
-                return False
+        for scroll in range(EVENT_SCROLLS):
+            if scroll:
+                lines = self.read_lines(self.scr.grab())
+                if not any("ventos" in t.lower() for t, _, _ in lines):
+                    return False            # it closed: dragging on would move whatever is behind
             title = next((y for t, _, y in lines if "uegos" in t.lower()), None)
             if title is not None:
                 seen = True
-                button = next(((x, y) for t, x, y in lines if t.strip().lower() == "abrir" and title < y < title + 220), None)
+                button = next(((x, y) for t, x, y in lines
+                               if t.strip().lower() == "abrir" and title < y < title + 220), None)
                 if button is not None:
                     self._tap_px((button[0] + 25, button[1]), wait=3 * SETTLE_S)
                     return self.is_open()
@@ -173,6 +179,18 @@ class Board:
         self.gone = not seen                # listed but its button unread: not over, only unlucky
         self._tap(*CLOSE_EVENTS)
         return False
+
+    def _events(self) -> list | None:
+        """The text of the 'Eventos' window, opened from the toolbar. With two game windows a tap is now and then
+        lost or lands on the avatar, which opens the profile: close that and tap again."""
+        for _ in range(OPEN_TRIES):
+            self._tap(*EVENTS_BUTTON, wait=2 * SETTLE_S)
+            lines = self.read_lines(self.scr.grab())
+            if any("ventos" in t.lower() for t, _, _ in lines):
+                return lines
+            if any("invitaciones" in t.lower() for t, _, _ in lines):    # only the profile says it
+                self._tap(*CLOSE_PROFILE)
+        return None
 
     def close(self) -> None:
         if self.is_open():                  # that corner is the gold bar in the village: it opens the gem shop
