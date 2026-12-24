@@ -21,7 +21,7 @@ class Config:
     surrender_pct: int = 50
     surrender_time_s: int = 140  # surrender when the clock shows less than this (2:20); 0 = off
     auto_check_updates: bool = True
-    village: str = "main"          # "main" | "builder" | "both"
+    village: str = "main"          # "main" | "builder" | "both" | "clan_games"
     upgrade: str = "none"          # "none" | "walls" | "cheapest" | "expensive" | "heroes"
     prioritize_heroes: bool = False  # retained for migration from old configurations
     stop_when_full: bool = False   # do not attack while the gold and elixir storages are full
