@@ -117,3 +117,13 @@ def test_the_score_is_read_without_the_bar_behind_it():
 
     assert cg.Board(scr, Config(), print, lambda: None, lambda s: None, read_lines=read).score() == (1750, 10000)
     assert set(np.unique(seen[0])) == {0, 255}
+
+
+def test_a_profile_opened_by_a_stray_tap_is_closed_and_the_calendar_tried_again():
+    taps = []
+    scr = type("S", (), {"click": lambda self, x, y: taps.append((x, y)),
+                         "grab": lambda self: np.zeros((729, 1296, 3), np.uint8)})()
+    answers = [[("Invitaciones del clan", 0, 0)], [("Eventos", 0, 0)]]
+    board = cg.Board(scr, Config(), print, lambda: None, lambda s: None, read_lines=lambda picture: answers.pop(0))
+    assert board._events() == [("Eventos", 0, 0)]
+    assert taps == [cg.EVENTS_BUTTON, cg.CLOSE_PROFILE, cg.EVENTS_BUTTON]
