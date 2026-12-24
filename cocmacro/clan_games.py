@@ -188,7 +188,7 @@ class Board:
             lines = self.read_lines(self.scr.grab())
             if any("ventos" in t.lower() for t, _, _ in lines):
                 return lines
-            if any("mi perfil" in t.lower() for t, _, _ in lines):      # its tab: the red button reads badly
+            if any("mi perf" in t.lower() for t, _, _ in lines):      # its tab: the red button reads badly
                 self._tap(*CLOSE_PROFILE)
         return None
 

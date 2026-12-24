@@ -123,7 +123,7 @@ def test_a_profile_opened_by_a_stray_tap_is_closed_and_the_calendar_tried_again(
     taps = []
     scr = type("S", (), {"click": lambda self, x, y: taps.append((x, y)),
                          "grab": lambda self: np.zeros((729, 1296, 3), np.uint8)})()
-    answers = [[("Mi peRfil", 0, 0), ("INvitaci0NeS7del ctaN", 0, 0)], [("Eventos", 0, 0)]]
+    answers = [[("Mi peRfiI", 0, 0), ("INvitaci0NeS7del ctaN", 0, 0)], [("Eventos", 0, 0)]]
     board = cg.Board(scr, Config(), print, lambda: None, lambda s: None, read_lines=lambda picture: answers.pop(0))
     assert board._events() == [("Eventos", 0, 0)]
     assert taps == [cg.EVENTS_BUTTON, cg.CLOSE_PROFILE, cg.EVENTS_BUTTON]
