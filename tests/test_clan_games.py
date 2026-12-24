@@ -102,3 +102,18 @@ def test_an_attack_that_fails_is_recovered_from():
     game.builder_attack = lambda log, check: False
     lines = run(game)
     assert any("no se pudo hacer" in line for line in lines)
+
+
+def test_the_score_is_read_without_the_bar_behind_it():
+    frame = np.zeros((729, 1296, 3), np.uint8)
+    frame[:] = (40, 200, 230)                       # the yellow fill
+    frame[650:660, 200:240] = 255                   # the white digits
+    seen = []
+    scr = type("S", (), {"grab": lambda self: frame})()
+
+    def read(picture):
+        seen.append(picture)
+        return [("1750/10000", 0, 0)]
+
+    assert cg.Board(scr, Config(), print, lambda: None, lambda s: None, read_lines=read).score() == (1750, 10000)
+    assert set(np.unique(seen[0])) == {0, 255}
