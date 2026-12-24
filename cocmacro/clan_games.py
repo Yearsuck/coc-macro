@@ -26,6 +26,7 @@ EVENT_SCROLLS = 3
 SETTLE_S = 1.5
 READ_TRIES = 3
 POPUP_SHARE = 0.4
+SCORE_WHITE = 200
 
 
 @dataclass
@@ -178,7 +179,10 @@ class Board:
             self._tap(*CLOSE_GAMES)
 
     def score(self) -> tuple[int, int] | None:
-        return parse_score(self._text(_crop(self.scr.grab(), SCORE)))
+        crop = _crop(self.scr.grab(), SCORE)
+        # only the white digits: the bar's yellow fill passes under them as the score grows, and the OCR reads nothing
+        digits = np.where(crop.min(axis=2) > SCORE_WHITE, 0, 255).astype(np.uint8)
+        return parse_score(self._text(cv2.cvtColor(digits, cv2.COLOR_GRAY2BGR)))
 
     def _read_popup(self, centre):
         """Tap a card and read what it asks. (frame, popup box, text), or None if nothing opened."""
