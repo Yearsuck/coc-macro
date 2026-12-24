@@ -165,6 +165,10 @@ Choose the village to attack and the upgrade strategy:
 
 With cheapest, most expensive or heroes: if nothing of that kind can be started, the bot starts any other upgrade, and if nothing at all can be started it checks again every 5 minutes.
 
+#### Clan Games (`Juegos del Clan`)
+
+With `Aldea` set to `Juegos del Clan` the bot takes the easiest challenge on the board (multiplayer loot first), attacks until it is complete and takes the next one, up to the maximum score. It never discards a challenge and ignores those that need a given troop, spell or time limit. A challenge that does not move is kept and attacked until it expires. The game must be in Spanish and Windows needs its Spanish OCR language (installed with the Spanish language pack).
+
 ### Additional Rule Options
 
 - **`Parar si los depositos estan llenos` (`stop_when_full`)**:

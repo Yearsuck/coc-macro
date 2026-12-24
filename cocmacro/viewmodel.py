@@ -74,7 +74,7 @@ def setup_steps(missing: list[str], deployment_ok: bool) -> list[dict]:
     ]
 
 
-VILLAGES = [("main", "Principal"), ("builder", "Nocturna"), ("both", "Las dos")]
+VILLAGES = [("main", "Principal"), ("builder", "Nocturna"), ("both", "Las dos"), ("clan_games", "Juegos del Clan")]
 UPGRADES = [
     ("none", "Solo atacar"),
     ("walls", "Mejorar muros"),
@@ -105,6 +105,8 @@ VILLAGE_HELP = {
     "builder": "Solo farmea la aldea nocturna. Puede mejorar sus muros.",
     "both": "Aldea principal y, cuando no queda nada que hacer, farmea la nocturna hasta llenar su oro. "
             "Con muros, tambien mejora los de la nocturna.",
+    "clan_games": "Juegos del Clan: acepta el desafio mas facil (botin primero), ataca hasta completarlo y coge "
+                  "otro, hasta la puntuacion maxima. No mejora nada ni desecha desafios.",
 }
 
 UPGRADE_HELP = {
@@ -135,6 +137,8 @@ NIGHT_UPGRADE_HELP = {
 
 def upgrades_for(village: str) -> list[tuple[str, str]]:
     """The 'between attacks' choices that mean something in `village`."""
+    if village == "clan_games":
+        return UPGRADES[:1]
     return [(k, v) for k, v in UPGRADES if village != "builder" or k in NIGHT_UPGRADE_HELP]
 
 
