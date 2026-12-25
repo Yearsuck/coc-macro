@@ -74,7 +74,7 @@ def test_upgrade_labels_roundtrip(key, label):
 # ── texts of the new states and selector help ──────────────────────────────────
 
 @pytest.mark.parametrize("phase,title", [("upgrade", "Mejorando"), ("wait_builder", "Esperando un constructor libre"),
-                                         ("recover", "Recuperandose de un atasco")])
+                                         ("recover", "Recuperándose de un atasco")])
 def test_phases_between_attacks_have_a_title(phase, title):
     assert vm.state_title("running", phase) == title
 
@@ -104,7 +104,7 @@ def test_the_night_village_offers_only_what_it_can_do():
 @pytest.mark.parametrize("upgrade", ["cheapest", "expensive", "heroes"])
 def test_upgrading_help_explains_fallback_and_retry(upgrade):
     help_text = vm.upgrade_help(upgrade).lower()
-    assert "deposit" in help_text and "5 minutos" in help_text and "cualquier" in help_text
+    assert "depósito" in help_text and "5 minutos" in help_text and "cualquier" in help_text
 
 
 def test_unknown_selector_values_are_not_mapped_to_valid_options():

@@ -524,7 +524,7 @@ class Controller:
                     elixir_min = _parse_int(rules["elixir_min"]) if "elixir_min" in rules else cfg.elixir_min
                     surrender_pct = _parse_int(rules["surrender_pct"]) if "surrender_pct" in rules else cfg.surrender_pct
                 except (ValueError, TypeError):
-                    return "Oro, elixir y % deben ser numeros enteros"
+                    return "Oro, elixir y % deben ser números enteros"
 
                 try:
                     if "surrender_time" in rules:
