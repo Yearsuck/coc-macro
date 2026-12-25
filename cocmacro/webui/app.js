@@ -4,9 +4,17 @@
   const MAX_LOG_LINES = 500;
   const POLL_INTERVAL_MS = 200;
   const STATE_INTERVAL_MS = 2000;
+  const SWAP_GUARD_MS = 700; // Start and Stop share their place: a double click must not press the one that has just appeared
+  const BATTLE_SECONDS = 180;
+  const AUTO_DEPLOYMENT = "Automatico"; // the saved key has no accent
+  const RULES_BY_VILLAGE = {
+    // rows the loop of that village never reads; the hidden fields keep their value
+    builder: ["rowLoot", "rowSurrender", "rowDeployment", "rowStopFull"],
+    clan_games: ["rowUpgrade", "rowStopFull"],
+  };
 
   let currentState = null;
-  let activeView = "account"; // "account" | "stuck"
+  let activeView = "account"; // "account" | "stuck" | "settings"
   let selectedAccount = 1;
   let pendingCloseIndex = null;
   let pendingUpdateInfo = null;
@@ -17,6 +25,17 @@
   let sidebarSignature = "";
   let setupSignature = "";
   let stuckSignature = "";
+  let villageSignature = "";
+  let stepperSignature = "";
+  let readingOpen = false;
+  let prepOpen = false;
+  let logOpen = false;
+  let pickingWindow = false;
+  let shownButton = null;
+  let shownFor = 0;
+  let swappedAt = 0;
+  let renderedView = "";
+  let focusBeforeModal = null;
 
   const logsByAccount = new Map();
   const dryByAccount = new Map();
@@ -39,70 +58,94 @@
   }
 
   const dom = {
+    appShell: byId("app-shell"),
     appVersion: byId("app-version"),
     accountList: byId("account-list"),
     btnAddAccount: byId("btn-add-account"),
     btnNavStuck: byId("btn-nav-stuck"),
+    btnNavSettings: byId("btn-nav-settings"),
     globalBanner: byId("global-banner"),
     globalBannerText: byId("global-banner-text"),
     btnDismissBanner: byId("btn-dismiss-banner"),
 
     accountView: byId("account-view"),
+    stateTitle: byId("state-title"),
+    stateHint: byId("state-hint"),
+    connection: byId("connection"),
+    connectionDot: byId("connection-dot"),
+    connectionText: byId("connection-text"),
+    btnPickWindow: byId("btn-pick-window"),
+    windowPicker: byId("window-picker"),
     winSelect: byId("win-select"),
     btnWinRefresh: byId("btn-win-refresh"),
-    accountTitle: byId("account-title"),
-    chipsRow: byId("chips-row"),
-
-    setupCard: byId("setup-card"),
-    setupTitle: byId("setup-title"),
-    setupSteps: byId("setup-steps"),
-
-    stateCard: byId("state-card"),
-    recoveriesBox: byId("recoveries-box"),
-    recoveriesCount: byId("recoveries-count"),
-    attacksCount: byId("attacks-count"),
-    stateTitle: byId("state-title"),
-    phaseStepper: byId("phase-stepper"),
     btnStart: byId("btn-start"),
     btnStop: byId("btn-stop"),
+    btnEndRecord: byId("btn-end-record"),
+    dryRow: byId("dry-row"),
     chkDry: byId("chk-dry"),
-    stateHint: byId("state-hint"),
 
-    readingCard: byId("reading-card"),
+    setupCard: byId("setup-card"),
+    setupSteps: byId("setup-steps"),
+
+    rulesCard: byId("rules-card"),
+    villageTiles: byId("village-tiles"),
+    ruleVillage: byId("rule-village"),
+    villageHelp: byId("village-help"),
+    rowLoot: byId("row-loot"),
+    ruleGold: byId("rule-gold"),
+    ruleElixir: byId("rule-elixir"),
+    rowSurrender: byId("row-surrender"),
+    rulePct: byId("rule-pct"),
+    ruleTime: byId("rule-time"),
+    rowUpgrade: byId("row-upgrade"),
+    ruleUpgrade: byId("rule-upgrade"),
+    upgradeHelp: byId("upgrade-help"),
+    rowDeployment: byId("row-deployment"),
+    ruleDeployment: byId("rule-deployment"),
+    btnRecord: byId("btn-record"),
+    rowStopFull: byId("row-stop-full"),
+    ruleStopFull: byId("rule-stop-full"),
+    rulesError: byId("rules-error"),
+
+    liveCard: byId("live-card"),
+    readingHead: byId("reading-head"),
     btnReadNow: byId("btn-read-now"),
+    phaseStepper: byId("phase-stepper"),
+    readingGrid: byId("reading-grid"),
     tileGoldVal: byId("tile-gold-val"),
     tileGoldHint: byId("tile-gold-hint"),
     tileElixirVal: byId("tile-elixir-val"),
     tileElixirHint: byId("tile-elixir-hint"),
     tileDamageVal: byId("tile-damage-val"),
     tileDamageBar: byId("tile-damage-bar"),
+    tileDamageMark: byId("tile-damage-mark"),
     tileDamageHint: byId("tile-damage-hint"),
     tileTimeVal: byId("tile-time-val"),
+    tileTimeBar: byId("tile-time-bar"),
+    tileTimeMark: byId("tile-time-mark"),
     tileTimeHint: byId("tile-time-hint"),
+    liveSummary: byId("live-summary"),
 
     prepCard: byId("prep-card"),
     btnCalibrate: byId("btn-calibrate"),
     btnCalibrateTimer: byId("btn-calibrate-timer"),
-    btnRecord: byId("btn-record"),
-
-    rulesCaption: byId("rules-caption"),
-    ruleGold: byId("rule-gold"),
-    ruleElixir: byId("rule-elixir"),
-    rulePct: byId("rule-pct"),
-    ruleTime: byId("rule-time"),
-    ruleVillage: byId("rule-village"),
-    villageHelp: byId("village-help"),
-    ruleUpgrade: byId("rule-upgrade"),
-    upgradeHelp: byId("upgrade-help"),
-    ruleStopFull: byId("rule-stop-full"),
-    ruleDeployment: byId("rule-deployment"),
-    rulesError: byId("rules-error"),
-
+    prepWhy: byId("prep-why"),
+    logCard: byId("log-card"),
     logBox: byId("log-box"),
-    btnOpenLogs: byId("btn-open-logs"),
-    btnCloseAccount: byId("btn-close-account"),
+    btnLogMore: byId("btn-log-more"),
+    btnToggleReading: byId("btn-toggle-reading"),
+    btnTogglePrep: byId("btn-toggle-prep"),
+    btnToggleLog: byId("btn-toggle-log"),
+
+    settingsView: byId("settings-view"),
     chkAutoUpdates: byId("chk-auto-updates"),
+    updateStatus: byId("update-status"),
     btnCheckUpdates: byId("btn-check-updates"),
+    btnOpenLogs: byId("btn-open-logs"),
+    settingClose: byId("setting-close"),
+    closeAccountTitle: byId("close-account-title"),
+    closeAccountHelp: byId("close-account-help"),
+    btnCloseAccount: byId("btn-close-account"),
 
     stuckView: byId("stuck-view"),
     btnStuckRefresh: byId("btn-stuck-refresh"),
@@ -115,6 +158,7 @@
 
     modalWarning: byId("modal-warning"),
     modalWarningText: byId("modal-warning-text"),
+    warningError: byId("warning-error"),
     btnWarningCancel: byId("btn-warning-cancel"),
     btnWarningAccept: byId("btn-warning-accept"),
 
@@ -151,13 +195,62 @@
   }
 
   function showBanner(msg) {
-    if (!msg) {
-      dom.globalBanner.hidden = true;
-      dom.globalBannerText.textContent = "";
-      return;
+    dom.globalBannerText.textContent = msg || "";
+    dom.globalBanner.hidden = !msg;
+  }
+
+  function openModal(modal, focusEl) {
+    if (!dom.appShell.inert) {
+      focusBeforeModal = document.activeElement;
     }
-    dom.globalBannerText.textContent = msg;
-    dom.globalBanner.hidden = false;
+    modal.hidden = false;
+    dom.appShell.inert = true;
+    focusEl.focus();
+  }
+
+  function closeModal(modal) {
+    modal.hidden = true;
+    const below = document.querySelector(".modal-backdrop:not([hidden])");
+    dom.appShell.inert = Boolean(below);
+    if (below) {
+      (below.querySelector("input, .btn-gold") || below.querySelector("button")).focus();
+    } else if (focusBeforeModal && focusBeforeModal.isConnected) {
+      focusBeforeModal.focus();
+    }
+  }
+
+  function setText(el, text) {
+    if (el.textContent !== text) {
+      el.textContent = text;
+    }
+  }
+
+  function justSwapped() {
+    return Date.now() - swappedAt < SWAP_GUARD_MS;
+  }
+
+  function isRunning(acc) {
+    return acc.mode === "running" || acc.mode === "stopping";
+  }
+
+  function accountName(acc) {
+    return acc.title || ("Cuenta " + acc.index);
+  }
+
+  // "500.000" for the eye, "500000" for the controller. Anything else goes as typed, so that it says what is wrong.
+  function groupDigits(value) {
+    const text = value === undefined || value === null ? "" : String(value);
+    return /^\d+$/.test(text) ? text.replace(/\B(?=(\d{3})+$)/g, ".") : text;
+  }
+
+  function ungroupDigits(text) {
+    const trimmed = text.trim();
+    return /^\d{1,3}(\.\d{3})+$/.test(trimmed) ? trimmed.replace(/\./g, "") : trimmed;
+  }
+
+  function clockSeconds(text) {
+    const parts = /^(\d+):(\d\d)$/.exec(text || "");
+    return parts ? Number(parts[1]) * 60 + Number(parts[2]) : 0;
   }
 
   function getDirtySet(index) {
@@ -203,13 +296,13 @@
   }
 
   function accountShortStatus(acc) {
-    if (acc.mode === "running" || acc.mode === "stopping") {
+    if (isRunning(acc)) {
       return { text: "atacando", cls: "running" };
     }
     if (acc.mode === "setup") {
-      return { text: "preparar", cls: "setup" };
+      return { text: "falta prepararla", cls: "setup" };
     }
-    return { text: "listo", cls: "ready" };
+    return { text: "lista", cls: "ready" };
   }
 
   function renderSidebar() {
@@ -228,31 +321,39 @@
       return;
     }
     sidebarSignature = signature;
-    dom.appVersion.textContent = currentState.version ? "v" + currentState.version : "";
+    dom.appVersion.textContent = currentState.version ? "CoC Macro " + currentState.version : "";
     dom.btnAddAccount.disabled = !currentState.can_add;
+    dom.btnAddAccount.title = currentState.can_add ? "" : "Has llegado al máximo de cuentas";
+    // the tabs are rebuilt: a keyboard user must not be thrown back to the top of the page
+    const focused = Array.from(dom.accountList.children).indexOf(document.activeElement);
 
     const buttons = (currentState.accounts || []).map(function (acc) {
+      const active = activeView === "account" && acc.index === selectedAccount;
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "nav-item" + (activeView === "account" && acc.index === selectedAccount ? " active" : "");
-
-      const nameSpan = document.createElement("span");
-      nameSpan.className = "nav-item-name";
-      nameSpan.textContent = acc.title || ("Cuenta " + acc.index);
-
+      btn.className = "tab" + (active ? " active" : "");
+      if (active) {
+        btn.setAttribute("aria-current", "page");
+      }
       const st = accountShortStatus(acc);
-      const badge = document.createElement("span");
-      badge.className = "nav-status " + st.cls;
-      badge.textContent = st.text;
+      btn.title = accountName(acc) + ": " + st.text;
 
-      btn.appendChild(nameSpan);
-      btn.appendChild(badge);
+      const dot = document.createElement("i");
+      dot.className = "dot " + st.cls;
+      const name = document.createElement("span");
+      name.className = "tab-name";
+      name.textContent = accountName(acc);
+      const status = document.createElement("span");
+      status.className = "sr-only";
+      status.textContent = st.text;
+      btn.append(dot, name, status);
       btn.addEventListener("click", function () {
         activeView = "account";
         if (selectedAccount !== acc.index) {
           clearRuleEdits(selectedAccount);
           selectedAccount = acc.index;
           clearRuleEdits(selectedAccount);
+          pickingWindow = false;
           renderLogsForSelected();
         }
         render();
@@ -261,11 +362,11 @@
     });
 
     dom.accountList.replaceChildren.apply(dom.accountList, buttons);
-    if (activeView === "stuck") {
-      dom.btnNavStuck.classList.add("nav-stuck-active");
-    } else {
-      dom.btnNavStuck.classList.remove("nav-stuck-active");
+    if (focused >= 0 && dom.accountList.children[focused]) {
+      dom.accountList.children[focused].focus();
     }
+    dom.btnNavStuck.classList.toggle("active", activeView === "stuck");
+    dom.btnNavSettings.classList.toggle("active", activeView === "settings");
   }
 
   function syncSelectOptions(selectEl, items, selectedValue) {
@@ -309,20 +410,78 @@
     syncSelectOptions(dom.winSelect, options, matchedValue);
   }
 
-  function renderChips(acc) {
-    const chips = Array.isArray(acc.chips) ? acc.chips : [];
-    const nodes = chips.map(function (c) {
-      const chip = document.createElement("span");
-      chip.className = "chip";
-      const dot = document.createElement("span");
-      dot.className = "chip-dot " + (c.level || "warn");
-      const txt = document.createElement("span");
-      txt.textContent = c.text || "";
-      chip.appendChild(dot);
-      chip.appendChild(txt);
-      return chip;
+  function renderConnection(acc, locked) {
+    const found = Boolean(acc.game_found);
+    const running = isRunning(acc);
+    const picking = !running && (pickingWindow || !found);
+    dom.connection.hidden = running && found;
+    dom.connectionDot.className = "dot " + (found ? "ok" : "bad");
+    setText(dom.connectionText, found ? "Juego conectado" : "No encuentro la ventana del juego");
+    dom.btnPickWindow.hidden = running || !found;
+    dom.btnPickWindow.disabled = locked;
+    dom.btnPickWindow.setAttribute("aria-expanded", String(picking));
+    dom.windowPicker.hidden = !picking;
+  }
+
+  function heroTexts(acc) {
+    const attacks = Number(acc.attacks || 0);
+    const recoveries = Number(acc.recoveries || 0);
+    const done = attacks === 1 ? "1 ataque en esta sesión." : attacks + " ataques en esta sesión.";
+    const saved = recoveries === 0 ? "" :
+      recoveries === 1 ? " Se ha recuperado de 1 atasco." : " Se ha recuperado de " + recoveries + " atascos.";
+    if (acc.recording) {
+      return ["Grabando despliegue", "Despliega tus tropas en el juego y pulsa F9 al terminar."];
+    }
+    if (isRunning(acc)) {
+      if (dryByAccount.get(acc.index)) {
+        return [acc.state_title, "Simulación: lee la pantalla, pero no pulsa nada en el juego."];
+      }
+      return [acc.state_title, done + saved + " Puedes usar otras ventanas; no minimices el juego."];
+    }
+    if (acc.blocked_by_exclusive) {
+      return ["Espera un momento", "Otra cuenta está calibrando o grabando un despliegue."];
+    }
+    if (acc.busy) {
+      return ["Espera un momento", "Si estás calibrando, sigue las instrucciones que aparecen sobre el juego."];
+    }
+    if (acc.mode === "setup") {
+      return ["Prepara esta cuenta", acc.state_title + ". Solo se hace una vez. Ten el juego abierto en tu aldea."];
+    }
+    if (!acc.game_found) {
+      return ["Abre el juego", "Abre Clash of Clans en Google Play Games y elige aquí su ventana."];
+    }
+    return ["Listo para atacar", (attacks + recoveries > 0 ? done + saved + " " : "") + "Deja el juego en tu aldea y pulsa Empezar."];
+  }
+
+  function renderHero(acc) {
+    const running = isRunning(acc);
+    const recording = Boolean(acc.recording);
+    const texts = heroTexts(acc);
+    setText(dom.stateTitle, texts[0] || "");
+    setText(dom.stateHint, texts[1]);
+
+    const buttons = [dom.btnStart, dom.btnStop, dom.btnEndRecord];
+    const wasFocused = buttons.indexOf(document.activeElement) >= 0;
+    dom.btnEndRecord.hidden = !recording;
+    dom.btnStop.hidden = recording || !running;
+    dom.btnStart.hidden = recording || running || acc.mode === "setup";
+    dom.btnStart.disabled = !acc.can_start || !acc.game_found;
+    dom.btnStop.disabled = acc.mode === "stopping" || !acc.can_stop;
+    const shown = buttons.find(function (b) {
+      return !b.hidden;
     });
-    dom.chipsRow.replaceChildren.apply(dom.chipsRow, nodes);
+    if (shownFor === acc.index && shown && shownButton && shown !== shownButton) {
+      swappedAt = Date.now();
+    }
+    shownFor = acc.index;
+    shownButton = shown;
+    if (wasFocused && document.activeElement.hidden && shown) {
+      shown.focus();
+    }
+
+    dom.dryRow.hidden = dom.btnStart.hidden;
+    dom.chkDry.checked = Boolean(dryByAccount.get(acc.index));
+    dom.chkDry.disabled = Boolean(acc.busy);
   }
 
   function renderSetupCard(acc) {
@@ -331,12 +490,13 @@
       state_title: acc.state_title,
       setup_steps: acc.setup_steps,
       recording: acc.recording,
+      busy: acc.busy,
+      recordings: acc.recordings,
     });
     if (signature === setupSignature) {
       return;
     }
     setupSignature = signature;
-    dom.setupTitle.textContent = acc.state_title || "";
     const steps = Array.isArray(acc.setup_steps) ? acc.setup_steps : [];
     const nodes = steps.map(function (s) {
       const row = document.createElement("div");
@@ -348,124 +508,132 @@
 
       const info = document.createElement("div");
       info.className = "setup-info";
-      const title = document.createElement("div");
-      title.className = "setup-step-title";
+      const title = document.createElement("h2");
       title.textContent = s.title || "";
-      const help = document.createElement("div");
-      help.className = "setup-step-help";
+      const help = document.createElement("p");
       help.textContent = s.help || "";
       info.appendChild(title);
       info.appendChild(help);
 
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "btn btn-gold btn-sm";
+      btn.className = "btn btn-gold";
+      btn.hidden = Boolean(s.done);
       if (s.n === 1) {
         btn.textContent = "Calibrar";
-        btn.disabled = !s.active;
+        btn.disabled = !s.active || Boolean(acc.busy);
         btn.addEventListener("click", function () {
           runAction(function (api) {
             return api.calibrate(acc.index);
           });
         });
       } else {
-        btn.textContent = acc.recording ? "Terminar grabación (F9)" : "Grabar despliegue";
-        btn.disabled = !(s.active || acc.recording);
-        btn.addEventListener("click", function () {
-          if (acc.recording) {
-            runAction(function (api) {
-              return api.end_record(acc.index);
-            });
-          } else {
-            openRecordModal();
-          }
-        });
+        btn.textContent = "Grabar";
+        btn.disabled = !s.active || Boolean(acc.recording);
+        btn.addEventListener("click", openRecordModal);
       }
 
       row.appendChild(num);
       row.appendChild(info);
+      if (s.n === 2 && !s.done && (acc.recordings || []).indexOf(AUTO_DEPLOYMENT) >= 0) {
+        const auto = document.createElement("button");
+        auto.type = "button";
+        auto.className = "btn-link";
+        auto.textContent = "Usar el automático";
+        auto.disabled = Boolean(acc.busy);
+        auto.addEventListener("click", function () {
+          saveRulesPatch({ deployment: AUTO_DEPLOYMENT }, null);
+        });
+        row.appendChild(auto);
+      }
       row.appendChild(btn);
       return row;
     });
     dom.setupSteps.replaceChildren.apply(dom.setupSteps, nodes);
   }
 
-  function renderStateCard(acc) {
-    const running = acc.mode === "running" || acc.mode === "stopping";
-    if (running) {
-      dom.stateCard.classList.add("card-gold");
-    } else {
-      dom.stateCard.classList.remove("card-gold");
+  function renderStepper(acc) {
+    const steps = Array.isArray(acc.phase_steps) ? acc.phase_steps : [];
+    const current = steps.some(function (st) {
+      return st.state === "current";
+    });
+    // upgrading, waiting for a builder or being in the night village are no step of an attack
+    dom.phaseStepper.hidden = !isRunning(acc) || !current;
+    const signature = JSON.stringify(steps);
+    if (signature === stepperSignature) {
+      return current;
     }
+    stepperSignature = signature;
+    const nodes = steps.map(function (st) {
+      const item = document.createElement("li");
+      item.className = st.state || "todo";
+      if (st.state === "current") {
+        item.setAttribute("aria-current", "step");
+      }
+      item.textContent = st.label || "";
+      return item;
+    });
+    dom.phaseStepper.replaceChildren.apply(dom.phaseStepper, nodes);
+    return current;
+  }
 
-    dom.stateTitle.textContent = acc.state_title || "";
-    dom.attacksCount.textContent = String(acc.attacks || 0);
-    const recoveries = Number(acc.recoveries || 0);
-    dom.recoveriesCount.textContent = String(recoveries);
-    dom.recoveriesBox.hidden = recoveries <= 0;
+  function optionLabel(options, key) {
+    const found = (Array.isArray(options) ? options : []).find(function (item) {
+      return item.key === key;
+    });
+    return found ? found.label : "";
+  }
 
-    if (running) {
-      const steps = Array.isArray(acc.phase_steps) ? acc.phase_steps : [];
-      const cells = steps.map(function (st) {
-        const cell = document.createElement("div");
-        cell.className = "step-cell " + (st.state || "todo");
-        const label = document.createElement("div");
-        label.className = "step-label";
-        label.textContent = st.label || "";
-        const bar = document.createElement("div");
-        bar.className = "step-bar";
-        cell.appendChild(label);
-        cell.appendChild(bar);
-        return cell;
-      });
-      dom.phaseStepper.replaceChildren.apply(dom.phaseStepper, cells);
-      dom.phaseStepper.hidden = false;
-    } else {
-      dom.phaseStepper.hidden = true;
+  function renderLiveCard(acc) {
+    const running = isRunning(acc);
+    const inAttack = renderStepper(acc);
+    dom.readingHead.hidden = running;
+    dom.readingGrid.hidden = running && !inAttack;
+    renderReadingCard(acc);
+
+    dom.liveSummary.hidden = !running;
+    dom.liveSummary.classList.toggle("ruled", inAttack);
+    const rules = acc.rules || {};
+    const upgrade = optionLabel(rules.upgrades, rules.upgrade);
+    let summary = "Aldea: " + optionLabel(rules.villages, rules.village) + ".";
+    if (upgrade && rules.village !== "clan_games") {
+      summary += " Entre ataques: " + upgrade.charAt(0).toLowerCase() + upgrade.slice(1) + ".";
     }
+    setText(dom.liveSummary, summary + " Para cambiar las reglas, para el bot.");
+  }
 
-    dom.btnStart.disabled = !acc.can_start;
-    dom.btnStop.disabled = !acc.can_stop;
-    dom.chkDry.checked = Boolean(dryByAccount.get(acc.index));
-    dom.chkDry.disabled = running || Boolean(acc.busy);
-    dom.stateHint.textContent = acc.hint || "";
+  function placeMark(el, share) {
+    el.hidden = !(share > 0 && share < 1);
+    el.style.left = (share * 100).toFixed(1) + "%";
   }
 
   function renderReadingCard(acc) {
-    dom.btnReadNow.disabled = Boolean(acc.busy);
-    const reading = readingsByAccount.get(acc.index) || acc.reading || null;
-    const fmt = reading && reading.formatted ? reading.formatted : null;
+    dom.btnReadNow.disabled = Boolean(acc.busy) || !acc.game_found;
+    const rules = acc.rules || {};
+    const reading = readingsByAccount.get(acc.index) || acc.reading || {};
+    const fmt = reading.formatted || {};
 
-    if (!fmt) {
-      dom.tileGoldVal.textContent = "—";
-      dom.tileGoldHint.textContent = "";
-      dom.tileGoldHint.className = "tile-hint";
-      dom.tileElixirVal.textContent = "—";
-      dom.tileElixirHint.textContent = "";
-      dom.tileElixirHint.className = "tile-hint";
-      dom.tileDamageVal.textContent = "—";
-      dom.tileDamageHint.textContent = "";
-      dom.tileDamageBar.style.width = "0%";
-      dom.tileTimeVal.textContent = "—";
-      dom.tileTimeHint.textContent = "";
-      return;
+    function fill(valueEl, hintEl, part) {
+      const data = part || {};
+      setText(valueEl, data.value || "—");
+      setText(hintEl, data.hint || "");
+      hintEl.className = "reading-hint " + (data.level || "");
     }
+    fill(dom.tileGoldVal, dom.tileGoldHint, fmt.gold);
+    fill(dom.tileElixirVal, dom.tileElixirHint, fmt.elixir);
+    fill(dom.tileDamageVal, dom.tileDamageHint, fmt.damage);
+    fill(dom.tileTimeVal, dom.tileTimeHint, fmt.time);
 
-    dom.tileGoldVal.textContent = fmt.gold.value;
-    dom.tileGoldHint.textContent = fmt.gold.hint || "";
-    dom.tileGoldHint.className = "tile-hint " + (fmt.gold.level || "none");
+    const damage = Math.max(0, Math.min(1, (Number(reading.damage) || 0) / 100));
+    const left = Math.max(0, Math.min(1, (Number(reading.time_left) || 0) / BATTLE_SECONDS));
+    dom.tileDamageBar.style.width = (damage * 100).toFixed(1) + "%";
+    dom.tileTimeBar.style.width = (left * 100).toFixed(1) + "%";
+    placeMark(dom.tileDamageMark, Number(rules.surrender_pct) / 100);
+    placeMark(dom.tileTimeMark, clockSeconds(rules.surrender_time) / BATTLE_SECONDS);
+  }
 
-    dom.tileElixirVal.textContent = fmt.elixir.value;
-    dom.tileElixirHint.textContent = fmt.elixir.hint || "";
-    dom.tileElixirHint.className = "tile-hint " + (fmt.elixir.level || "none");
-
-    dom.tileDamageVal.textContent = fmt.damage.value;
-    dom.tileDamageHint.textContent = fmt.damage.hint || "";
-    const pctWidth = Math.max(0, Math.min(100, (Number(fmt.damage.fraction) || 0) * 100));
-    dom.tileDamageBar.style.width = pctWidth.toFixed(1) + "%";
-
-    dom.tileTimeVal.textContent = fmt.time.value;
-    dom.tileTimeHint.textContent = fmt.time.hint || "";
+  function deploymentLabel(name) {
+    return name === AUTO_DEPLOYMENT ? "Automático" : name;
   }
 
   function syncTextInput(inputEl, accIndex, value) {
@@ -479,10 +647,40 @@
     }
   }
 
+  function renderVillageTiles(villages, locked) {
+    const signature = JSON.stringify(villages);
+    if (signature !== villageSignature) {
+      villageSignature = signature;
+      const tiles = villages.map(function (village) {
+        const tile = document.createElement("label");
+        tile.className = "village";
+        const radio = document.createElement("input");
+        radio.type = "radio";
+        radio.name = "village";
+        radio.value = village.key;
+        radio.addEventListener("change", function () {
+          dom.ruleVillage.value = radio.value;
+          dom.ruleVillage.dispatchEvent(new Event("change"));
+        });
+        const icon = byId("icon-" + village.key);
+        if (icon) {
+          tile.appendChild(icon.content.cloneNode(true));
+        }
+        const name = document.createElement("span");
+        name.textContent = village.label;
+        tile.append(name, radio);
+        return tile;
+      });
+      dom.villageTiles.replaceChildren.apply(dom.villageTiles, tiles);
+    }
+    dom.villageTiles.querySelectorAll("input").forEach(function (radio) {
+      radio.checked = radio.value === dom.ruleVillage.value;
+      radio.disabled = locked;
+    });
+  }
+
   function renderRulesCard(acc, locked) {
     const rules = acc.rules || {};
-    dom.rulesCaption.textContent = locked ? "Reglas (bloqueadas mientras ataca)" : "Reglas";
-
     dom.ruleGold.disabled = locked;
     dom.ruleElixir.disabled = locked;
     dom.rulePct.disabled = locked;
@@ -492,8 +690,18 @@
     dom.ruleStopFull.disabled = locked;
     dom.ruleDeployment.disabled = locked;
 
-    syncTextInput(dom.ruleGold, acc.index, rules.gold_min);
-    syncTextInput(dom.ruleElixir, acc.index, rules.elixir_min);
+    const unused = RULES_BY_VILLAGE[rules.village] || [];
+    ["rowLoot", "rowSurrender", "rowUpgrade", "rowDeployment", "rowStopFull"].forEach(function (row) {
+      dom[row].hidden = unused.indexOf(row) >= 0;
+      if (dom[row].hidden) { // Start sends it too: a wrong value nobody can see goes back to the saved one
+        dom[row].querySelectorAll("input[type=text]").forEach(function (input) {
+          getDirtySet(acc.index).delete(input.id);
+        });
+      }
+    });
+
+    syncTextInput(dom.ruleGold, acc.index, groupDigits(rules.gold_min));
+    syncTextInput(dom.ruleElixir, acc.index, groupDigits(rules.elixir_min));
     syncTextInput(dom.rulePct, acc.index, rules.surrender_pct);
     syncTextInput(dom.ruleTime, acc.index, rules.surrender_time);
 
@@ -505,7 +713,8 @@
     const selectedVillage = villages.find(function (village) {
       return village.key === (rules.village || "main");
     });
-    dom.villageHelp.textContent = selectedVillage ? selectedVillage.help : "";
+    setText(dom.villageHelp, selectedVillage ? selectedVillage.help : "");
+    renderVillageTiles(villages, locked);
 
     const upgrades = Array.isArray(rules.upgrades) ? rules.upgrades : [];
     const upgradeOptions = upgrades.map(function (upgrade) {
@@ -520,25 +729,42 @@
     const selectedUpgrade = upgrades.find(function (upgrade) {
       return upgrade.key === upgradeKey;
     });
-    dom.upgradeHelp.textContent = selectedUpgrade ? selectedUpgrade.help : "";
+    setText(dom.upgradeHelp, selectedUpgrade ? selectedUpgrade.help : "");
 
     dom.ruleStopFull.checked = Boolean(rules.stop_when_full);
 
     const recordings = Array.isArray(acc.recordings) ? acc.recordings : [];
     const recOptions = recordings.map(function (name) {
-      return { value: name, label: name };
+      return { value: name, label: deploymentLabel(name) };
     });
     if (rules.deployment && recordings.indexOf(rules.deployment) === -1) {
-      recOptions.unshift({ value: rules.deployment, label: rules.deployment });
+      recOptions.unshift({ value: rules.deployment, label: deploymentLabel(rules.deployment) });
     }
     syncSelectOptions(dom.ruleDeployment, recOptions, rules.deployment || "");
+    dom.btnRecord.disabled = !acc.can_calibrate || !acc.game_found;
   }
 
   function renderPrepCard(acc) {
-    dom.btnCalibrate.disabled = !acc.can_calibrate;
-    dom.btnCalibrateTimer.disabled = !acc.can_calibrate;
-    dom.btnRecord.textContent = acc.recording ? "Terminar grabación (F9)" : "Grabar despliegue nuevo";
-    dom.btnRecord.disabled = !(acc.can_calibrate || acc.recording);
+    dom.btnCalibrate.disabled = !acc.can_calibrate || !acc.game_found;
+    dom.btnCalibrateTimer.disabled = !acc.can_calibrate || !acc.game_found;
+    dom.prepWhy.hidden = !(currentState.accounts || []).some(isRunning);
+  }
+
+  function renderPanels(acc) {
+    const running = isRunning(acc);
+    const idle = acc.mode === "idle";
+    const hasLog = (logsByAccount.get(acc.index) || []).length > 0;
+    dom.liveCard.hidden = !(running || (idle && readingOpen));
+    dom.prepCard.hidden = !(idle && prepOpen);
+    dom.logCard.hidden = !(logOpen || hasLog);
+    dom.logCard.classList.toggle("open", logOpen);
+    setText(dom.btnLogMore, logOpen ? "Ver menos" : "Ver todo");
+    dom.btnLogMore.setAttribute("aria-expanded", String(logOpen));
+    dom.btnToggleReading.hidden = !idle;
+    dom.btnToggleReading.setAttribute("aria-expanded", String(readingOpen));
+    dom.btnTogglePrep.hidden = !idle;
+    dom.btnTogglePrep.setAttribute("aria-expanded", String(prepOpen));
+    dom.btnToggleLog.hidden = !dom.logCard.hidden;
   }
 
   function makeLogLineNode(entry) {
@@ -551,6 +777,9 @@
   function renderLogsForSelected() {
     const list = logsByAccount.get(selectedAccount) || [];
     const nodes = list.map(makeLogLineNode);
+    if (!nodes.length) {
+      nodes.push(makeLogLineNode({ message: "Aquí verás lo que va haciendo el bot.", level: "" }));
+    }
     dom.logBox.replaceChildren.apply(dom.logBox, nodes);
     dom.logBox.scrollTop = dom.logBox.scrollHeight;
   }
@@ -567,6 +796,10 @@
       list.shift();
     }
     if (activeView === "account" && accountIndex === selectedAccount) {
+      if (list.length === 1) { // the first line takes the place of the empty message and shows the panel
+        dom.logBox.replaceChildren();
+        dom.logCard.hidden = false;
+      }
       const nearBottom = dom.logBox.scrollHeight - dom.logBox.scrollTop - dom.logBox.clientHeight < 28;
       dom.logBox.appendChild(makeLogLineNode(entry));
       while (dom.logBox.childElementCount > MAX_LOG_LINES) {
@@ -578,15 +811,20 @@
     }
   }
 
-  function renderFooter(acc) {
-    if (acc.index === 1) {
-      dom.btnCloseAccount.hidden = true;
-    } else {
-      dom.btnCloseAccount.hidden = false;
+  function renderSettingsView() {
+    const accounts = currentState && Array.isArray(currentState.accounts) ? currentState.accounts : [];
+    const first = accounts[0];
+    // the app reads this option from the first account when it opens
+    dom.chkAutoUpdates.checked = Boolean(first && first.rules && first.rules.auto_check_updates);
+    const acc = currentAccount();
+    dom.settingClose.hidden = !acc || acc.index === 1;
+    if (acc) {
+      setText(dom.closeAccountTitle, accountName(acc));
+      setText(dom.closeAccountHelp, acc.can_close
+        ? "Quita su pestaña. Sus ajustes se quedan guardados en la carpeta de datos."
+        : "Para esta cuenta antes de quitarla.");
       dom.btnCloseAccount.disabled = !acc.can_close;
     }
-    const rules = acc.rules || {};
-    dom.chkAutoUpdates.checked = Boolean(rules.auto_check_updates);
   }
 
   function renderAccountView() {
@@ -594,31 +832,21 @@
     if (!acc) {
       return;
     }
-    const isSetup = acc.mode === "setup";
-    const isRunning = acc.mode === "running" || acc.mode === "stopping";
-    const locked = isRunning || Boolean(acc.busy);
-
-    dom.accountTitle.textContent = acc.title || ("Cuenta " + acc.index);
+    const running = isRunning(acc);
+    const locked = running || Boolean(acc.busy);
+    renderHero(acc);
     renderWindowSelector(acc, locked);
-    renderChips(acc);
+    renderConnection(acc, locked);
 
-    dom.setupCard.hidden = !isSetup;
-    dom.stateCard.hidden = isSetup;
-    dom.readingCard.hidden = isSetup;
-    dom.prepCard.hidden = isSetup || isRunning;
-
-    if (isSetup) {
+    dom.setupCard.hidden = acc.mode !== "setup";
+    dom.rulesCard.hidden = acc.mode !== "idle";
+    renderPanels(acc);
+    if (acc.mode === "setup") {
       renderSetupCard(acc);
-    } else {
-      renderStateCard(acc);
-      renderReadingCard(acc);
-      if (!isRunning) {
-        renderPrepCard(acc);
-      }
     }
-
     renderRulesCard(acc, locked);
-    renderFooter(acc);
+    renderLiveCard(acc);
+    renderPrepCard(acc);
   }
 
   function renderStuckDetail() {
@@ -630,25 +858,20 @@
     dom.stuckDetailTitle.textContent = item.reason || "";
     const entries = Object.entries(item.screens || {});
     if (entries.length === 0) {
-      const empty = document.createElement("p");
-      empty.className = "muted-small";
-      empty.textContent = "Sin puntuaciones de pantalla registradas.";
+      const empty = document.createElement("dt");
+      empty.textContent = "Sin datos de pantalla.";
       dom.stuckScores.replaceChildren(empty);
     } else {
-      const tiles = entries.map(function (pair) {
-        const tile = document.createElement("div");
-        tile.className = "score-tile";
-        const name = document.createElement("div");
-        name.className = "score-name";
+      const items = entries.map(function (pair) {
+        const item = document.createElement("div");
+        const name = document.createElement("dt");
         name.textContent = pair[0];
-        const val = document.createElement("div");
-        val.className = "score-val";
+        const val = document.createElement("dd");
         val.textContent = String(pair[1]);
-        tile.appendChild(name);
-        tile.appendChild(val);
-        return tile;
+        item.append(name, val);
+        return item;
       });
-      dom.stuckScores.replaceChildren.apply(dom.stuckScores, tiles);
+      dom.stuckScores.replaceChildren.apply(dom.stuckScores, items);
     }
     dom.stuckDetailCard.hidden = false;
   }
@@ -710,27 +933,33 @@
       return;
     }
     if (currentState.warning_accepted) {
-      dom.modalWarning.hidden = true;
+      if (!dom.modalWarning.hidden) {
+        closeModal(dom.modalWarning);
+      }
       return;
     }
     dom.modalWarningText.textContent = currentState.warning_text || "";
     if (dom.modalWarning.hidden) {
-      dom.modalWarning.hidden = false;
-      dom.btnWarningAccept.focus();
+      openModal(dom.modalWarning, dom.btnWarningAccept);
     }
   }
 
   function render() {
     renderSidebar();
+    dom.accountView.hidden = activeView !== "account";
+    dom.stuckView.hidden = activeView !== "stuck";
+    dom.settingsView.hidden = activeView !== "settings";
     if (activeView === "stuck") {
-      dom.accountView.hidden = true;
-      dom.stuckView.hidden = false;
       renderStuckView();
+    } else if (activeView === "settings") {
+      renderSettingsView();
     } else {
-      dom.stuckView.hidden = true;
-      dom.accountView.hidden = false;
       renderAccountView();
+      if (renderedView !== activeView) { // lines that came while another view was open
+        renderLogsForSelected();
+      }
     }
+    renderedView = activeView;
     renderWarningModal();
   }
 
@@ -812,25 +1041,22 @@
     dom.recordError.hidden = true;
     dom.recordError.textContent = "";
     dom.inputRecordName.value = "";
-    dom.modalRecord.hidden = false;
-    dom.inputRecordName.focus();
+    openModal(dom.modalRecord, dom.inputRecordName);
   }
 
   function openCloseAccountModal(acc) {
     pendingCloseIndex = acc.index;
-    const title = acc.title || ("Cuenta " + acc.index);
-    dom.modalCloseText.textContent = "¿Cerrar " + title + "?";
-    dom.modalCloseAccount.hidden = false;
-    dom.btnCloseConfirm.focus();
+    dom.modalCloseText.textContent = "Se quita la pestaña de " + accountName(acc) +
+      ". Sus ajustes se quedan guardados en la carpeta de datos.";
+    openModal(dom.modalCloseAccount, dom.btnCloseCancel);
   }
 
   function openUpdateModal(info) {
     pendingUpdateInfo = info;
     const curVer = currentState && currentState.version ? currentState.version : "";
     dom.modalUpdateText.textContent =
-      "Hay una versión nueva: v" + info.version + " (tienes v" + curVer + ").\n\n" +
-      "Se descarga de GitHub, se comprueba su hash y la app se reinicia.\n" +
-      "¿Instalarla ahora?";
+      "Puedes pasar de la " + curVer + " a la " + info.version + ".\n\n" +
+      "La app la descarga de GitHub, comprueba que el archivo es el original y se reinicia.";
     if (info.notes) {
       dom.modalUpdateNotes.textContent = info.notes;
       dom.modalUpdateNotes.hidden = false;
@@ -838,8 +1064,7 @@
       dom.modalUpdateNotes.textContent = "";
       dom.modalUpdateNotes.hidden = true;
     }
-    dom.modalUpdate.hidden = false;
-    dom.btnUpdateInstall.focus();
+    openModal(dom.modalUpdate, dom.btnUpdateInstall);
   }
 
   function handleEvents(events) {
@@ -853,11 +1078,14 @@
       }
       if (ev.type === "log") {
         appendLog(ev.account || 1, ev.message || "", ev.level || "");
+        if (ev.topic === "update") {
+          setText(dom.updateStatus, ev.message || "");
+        }
       } else if (ev.type === "reading") {
         const idx = ev.account || 1;
         readingsByAccount.set(idx, ev);
         if (activeView === "account" && idx === selectedAccount) {
-          renderReadingCard(currentAccount() || { busy: false, index: idx });
+          renderReadingCard(currentAccount() || { index: idx });
         }
       } else if (ev.type === "state" && ev.state && typeof ev.state === "object") {
         const preservedWarning = currentState ? currentState.warning_accepted : true;
@@ -868,6 +1096,7 @@
         });
         stateUpdated = true;
       } else if (ev.type === "update" && ev.info) {
+        setText(dom.updateStatus, "Hay una versión nueva: " + ev.info.version + ".");
         openUpdateModal(ev.info);
       }
     });
@@ -906,7 +1135,9 @@
       });
       if (typeof res === "number") {
         activeView = "account";
+        clearRuleEdits(selectedAccount);
         selectedAccount = res;
+        pickingWindow = false;
         renderLogsForSelected();
         render();
       }
@@ -918,7 +1149,48 @@
       loadStuckSummary();
     });
 
+    dom.btnNavSettings.addEventListener("click", function () {
+      activeView = "settings";
+      render();
+    });
+
     dom.btnStuckRefresh.addEventListener("click", loadStuckSummary);
+
+    dom.btnPickWindow.addEventListener("click", function () {
+      pickingWindow = !pickingWindow;
+      render();
+      if (pickingWindow) {
+        dom.winSelect.focus();
+      }
+    });
+
+    function togglePanel(btn, panel, flip) {
+      btn.addEventListener("click", function () {
+        const open = flip();
+        render();
+        dom.logBox.scrollTop = dom.logBox.scrollHeight;
+        if (open) {
+          panel.scrollIntoView({ block: "nearest" });
+        }
+        if (panel === dom.logCard && (btn.hidden || panel.hidden)) { // the two log buttons take turns: focus goes to the one that stays
+          (dom.logCard.hidden ? dom.btnToggleLog : dom.btnLogMore).focus();
+        }
+      });
+    }
+    togglePanel(dom.btnToggleReading, dom.liveCard, function () {
+      readingOpen = !readingOpen;
+      return readingOpen;
+    });
+    togglePanel(dom.btnTogglePrep, dom.prepCard, function () {
+      prepOpen = !prepOpen;
+      return prepOpen;
+    });
+    [dom.btnToggleLog, dom.btnLogMore].forEach(function (btn) {
+      togglePanel(btn, dom.logCard, function () {
+        logOpen = !logOpen;
+        return logOpen;
+      });
+    });
 
     dom.winSelect.addEventListener("change", function () {
       const acc = currentAccount();
@@ -926,6 +1198,7 @@
         return;
       }
       const chosen = dom.winSelect.value;
+      pickingWindow = false;
       runAction(function (api) {
         return api.select_window(acc.index, chosen);
       });
@@ -933,38 +1206,41 @@
 
     dom.btnWinRefresh.addEventListener("click", refreshState);
 
+    [dom.btnStart, dom.btnStop, dom.btnEndRecord].forEach(function (btn) {
+      btn.addEventListener("keydown", function (ev) {
+        if (ev.repeat) { // a key held down would press every button that takes this place
+          ev.preventDefault();
+        }
+      });
+    });
+
     dom.btnStart.addEventListener("click", async function () {
       const acc = currentAccount();
-      if (!acc) {
+      if (!acc || justSwapped()) {
         return;
       }
       const dry = dom.chkDry.checked;
       const rules = {
-        gold_min: dom.ruleGold.value,
-        elixir_min: dom.ruleElixir.value,
+        gold_min: ungroupDigits(dom.ruleGold.value),
+        elixir_min: ungroupDigits(dom.ruleElixir.value),
         surrender_pct: dom.rulePct.value,
         surrender_time: dom.ruleTime.value,
         village: dom.ruleVillage.value,
         upgrade: dom.ruleUpgrade.value,
         stop_when_full: dom.ruleStopFull.checked,
         deployment: dom.ruleDeployment.value,
-        auto_check_updates: dom.chkAutoUpdates.checked,
       };
       const res = await runAction(function (api) {
         return api.start(acc.index, dry, rules);
       });
-      const err = extractError(res);
-      if (err) {
-        dom.rulesError.textContent = err;
-        dom.rulesError.hidden = false;
-      } else {
+      if (!extractError(res)) {
         clearRuleEdits(acc.index);
       }
     });
 
     dom.btnStop.addEventListener("click", function () {
       const acc = currentAccount();
-      if (!acc) {
+      if (!acc || justSwapped()) {
         return;
       }
       runAction(function (api) {
@@ -1009,17 +1285,14 @@
       });
     });
 
-    dom.btnRecord.addEventListener("click", function () {
+    dom.btnRecord.addEventListener("click", openRecordModal);
+
+    dom.btnEndRecord.addEventListener("click", function () {
       const acc = currentAccount();
-      if (!acc) {
-        return;
-      }
-      if (acc.recording) {
+      if (acc) {
         runAction(function (api) {
           return api.end_record(acc.index);
         });
-      } else {
-        openRecordModal();
       }
     });
 
@@ -1039,13 +1312,13 @@
       });
       el.addEventListener("change", function () {
         const patch = {};
-        patch[key] = el.value;
+        patch[key] = ungroupDigits(el.value);
         saveRulesPatch(patch, el);
       });
       el.addEventListener("keydown", function (ev) {
         if (ev.key === "Enter") {
           const patch = {};
-          patch[key] = el.value;
+          patch[key] = ungroupDigits(el.value);
           saveRulesPatch(patch, el);
         }
       });
@@ -1068,10 +1341,16 @@
     });
 
     dom.chkAutoUpdates.addEventListener("change", function () {
-      saveRulesPatch({ auto_check_updates: dom.chkAutoUpdates.checked }, null);
+      const first = currentState && currentState.accounts ? currentState.accounts[0] : null;
+      if (first) {
+        runAction(function (api) {
+          return api.set_rules(first.index, { auto_check_updates: dom.chkAutoUpdates.checked });
+        });
+      }
     });
 
     dom.btnCheckUpdates.addEventListener("click", function () {
+      setText(dom.updateStatus, "Buscando…");
       runAction(function (api) {
         return api.check_update(true);
       });
@@ -1098,11 +1377,12 @@
       }
       const res = await api.accept_warning();
       const err = extractError(res);
+      dom.warningError.hidden = !err;
       if (err) {
-        showBanner(err);
+        dom.warningError.textContent = err;
         return;
       }
-      dom.modalWarning.hidden = true;
+      closeModal(dom.modalWarning);
       await refreshState();
     });
 
@@ -1114,7 +1394,7 @@
     });
 
     dom.btnRecordCancel.addEventListener("click", function () {
-      dom.modalRecord.hidden = true;
+      closeModal(dom.modalRecord);
     });
 
     dom.formRecord.addEventListener("submit", async function (ev) {
@@ -1128,10 +1408,10 @@
       }
       const acc = currentAccount();
       if (!acc) {
-        dom.modalRecord.hidden = true;
+        closeModal(dom.modalRecord);
         return;
       }
-      dom.modalRecord.hidden = true;
+      closeModal(dom.modalRecord);
       await runAction(function (api) {
         return api.start_record(acc.index, name);
       });
@@ -1139,13 +1419,13 @@
 
     dom.btnCloseCancel.addEventListener("click", function () {
       pendingCloseIndex = null;
-      dom.modalCloseAccount.hidden = true;
+      closeModal(dom.modalCloseAccount);
     });
 
     dom.btnCloseConfirm.addEventListener("click", async function () {
       const idx = pendingCloseIndex;
       pendingCloseIndex = null;
-      dom.modalCloseAccount.hidden = true;
+      closeModal(dom.modalCloseAccount);
       if (idx === null) {
         return;
       }
@@ -1158,6 +1438,7 @@
         readingsByAccount.delete(idx);
         dirtyRuleFields.delete(idx);
         selectedAccount = 1;
+        activeView = "account";
         renderLogsForSelected();
         render();
       }
@@ -1165,13 +1446,13 @@
 
     dom.btnUpdateLater.addEventListener("click", function () {
       pendingUpdateInfo = null;
-      dom.modalUpdate.hidden = true;
+      closeModal(dom.modalUpdate);
     });
 
     dom.btnUpdateInstall.addEventListener("click", async function () {
       const info = pendingUpdateInfo;
       pendingUpdateInfo = null;
-      dom.modalUpdate.hidden = true;
+      closeModal(dom.modalUpdate);
       if (!info) {
         return;
       }
@@ -1184,14 +1465,14 @@
       if (ev.key !== "Escape") {
         return;
       }
-      if (!dom.modalRecord.hidden) {
-        dom.modalRecord.hidden = true;
+      if (!dom.modalUpdate.hidden) { // the last in the page, so the one on top
+        pendingUpdateInfo = null;
+        closeModal(dom.modalUpdate);
       } else if (!dom.modalCloseAccount.hidden) {
         pendingCloseIndex = null;
-        dom.modalCloseAccount.hidden = true;
-      } else if (!dom.modalUpdate.hidden) {
-        pendingUpdateInfo = null;
-        dom.modalUpdate.hidden = true;
+        closeModal(dom.modalCloseAccount);
+      } else if (!dom.modalRecord.hidden) {
+        closeModal(dom.modalRecord);
       }
     });
   }
@@ -1203,6 +1484,7 @@
     }
     initialized = true;
     bindEvents();
+    renderLogsForSelected();
     refreshState();
     setInterval(pollEvents, POLL_INTERVAL_MS);
     setInterval(refreshState, STATE_INTERVAL_MS);
