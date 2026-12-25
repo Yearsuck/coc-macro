@@ -31,11 +31,11 @@ Comprehensive guide to setting up, configuring, and operating **CoC Macro** for 
 2. Launch **CoC Macro** from the Start menu or the desktop shortcut (or `CoCMacro.exe`, or run `python -m cocmacro` from your Python virtual environment).
    - The web interface opens by default. The old window is still there with `--tk` (it also opens by itself if Microsoft Edge WebView2 is not installed).
 3. **Terms of Service Dialog**: On the very first run, an initial warning dialog appears:
-   A dialog titled `Aviso` (Notice) warns that Supercell forbids macros, that the account can be banned, and that you use the app at your own risk. It also reminds you of the hotkeys: F8 stops everything, F9 ends a deployment recording.
-   - Clicking **OK** accepts the notice and creates `data/accepted.flag`.
-   - Clicking **Cancel** exits the application immediately.
+   A dialog titled `Antes de empezar` (Before you start) warns that Supercell forbids macros, that the account can be banned, and that you use the app at your own risk. It also reminds you of the hotkeys: F8 stops everything, F9 ends a deployment recording.
+   - Clicking **Acepto el riesgo** (I accept the risk) accepts the notice and creates `data/accepted.flag`.
+   - Clicking **Salir** (Exit) exits the application immediately.
 
-The web interface presents the same warning and requires acceptance before any game action. Its account controls, settings, logs, and calibration steps are otherwise equivalent to the Tk interface.
+The web interface presents the same warning and requires acceptance before any game action. This guide describes the web interface; the Tk one (`--tk`) offers the same functions in its older layout.
 
 ### Game Window Placement
 
@@ -50,29 +50,29 @@ CoC Macro supports up to 4 concurrent game instances.
 
 ```
 +-------------------------------------------------------------------------------+
-| [ PlayerOne ] [ PlayerTwo ]                                   + Añadir cuenta |
-| Ventana: [ Clash of Clans - PlayerOne                  v ]  [ Actualizar ]     |
-| ...                                                                           |
+| [ PlayerOne ] [ PlayerTwo ]  + Cuenta                      Atascos   Ajustes  |
+| Listo para atacar                                               [ Empezar ]   |
+| Juego conectado  Cambiar ventana                                              |
 +-------------------------------------------------------------------------------+
 ```
 
 ### Selecting a Window
 
-- At the top of each tab, click `Ventana` (Window) to view all detected game windows.
+- Under the title, click `Cambiar ventana` (Change window) to view all detected game windows. The list opens by itself when the game is not found.
 - The app scans for running `crosvm` processes whose window title starts with `Clash of Clans`.
-- Click `Actualizar` (Refresh) if you started a game instance after launching the macro.
+- Click `Actualizar lista` (Refresh list) if you started a game instance after launching the macro.
 - When you select a window (e.g. `Clash of Clans - PlayerOne`), the player name is automatically parsed and displayed on the tab header.
 
 ### Multi-Account Concurrency & Tab Management
 
-- **Add an Account**: Click `+ Añadir cuenta` (+ Add account) at the bottom left to create a new tab (up to 4 total).
+- **Add an Account**: Click `+ Cuenta` (+ Account) next to the tabs to create a new one (up to 4 total).
   - New accounts store their configuration in `data/config_<n>.json` (registered in `data/accounts.json`).
   - New tabs automatically inherit calibration settings (button coordinates, detection regions, window aspect ratio) and deployment name from `config.json`.
 - **Independent Configuration**: Each account tab maintains its own loot minimums, surrender rules, attack modes, and troop deployment selection.
 - **Concurrent Attacks**: Multiple accounts can run simultaneously. Each active tab runs its own background worker thread.
 - **Window Ownership Guard**: A game window currently controlled by one tab cannot be controlled by another. In other tabs' dropdowns, that window appears marked as `(en uso)` (in use). Attempting to attach to an owned window is blocked with the message: `La ventana ya la usa otra cuenta` (The window is already in use by another account).
 - **Exclusive Tasks**: Calibration and deployment recording require real mouse input and must be performed one account at a time. Other running bots must be paused before starting calibration or recording.
-- **Close an Account**: Secondary tabs include a `Cerrar esta cuenta` (Close this account) button in the footer. The primary tab (`Cuenta 1` / `config.json`) cannot be deleted.
+- **Close an Account**: Select its tab, open `Ajustes` (Settings) and click `Quitar cuenta` (Remove account). The primary tab (`Cuenta 1` / `config.json`) cannot be deleted.
 
 ---
 
@@ -93,7 +93,7 @@ Recalibration is only necessary if:
 
 ### Full Interactive Calibration
 
-Click `Calibrar` (Calibrate) in the setup card or `Calibrar botones y zonas` (Calibrate buttons and regions) in the preparation card. An interactive, click-through overlay appears over the game window. Follow the 11 prompts during a normal practice attack:
+Click `Calibrar` (Calibrate) on the setup screen, or `Volver a calibrar` (Calibrate again) at the bottom and then `Calibrar botones y zonas` (Calibrate buttons and regions). An interactive, click-through overlay appears over the game window. Follow the 11 prompts during a normal practice attack:
 
 1. `battle` (button): `Haz clic en Batalla` (Click Battle).
 2. `find` (button): `Haz clic en Buscar batalla` (Click Find a match).
@@ -111,7 +111,7 @@ During calibration, the overlay displays dashed guide boxes indicating suggested
 
 ### Calibrating the Battle Clock
 
-If the bot reads loot accurately but struggles with the battle clock, click `Calibrar reloj` (Calibrate clock) in the preparation card. Enter an attack manually and drag a rectangle over the clock digits (`La batalla acaba en: 2m 51s`).
+If the bot reads loot accurately but struggles with the battle clock, click `Volver a calibrar` at the bottom and then `Calibrar solo el reloj` (Calibrate only the clock). Enter an attack manually and drag a rectangle over the clock digits (`La batalla acaba en: 2m 51s`).
 
 ---
 
@@ -119,19 +119,19 @@ If the bot reads loot accurately but struggles with the battle clock, click `Cal
 
 Deployments capture your custom troop, spell, and hero placements.
 
-1. Click `Grabar despliegue` (Record deployment) or `Grabar despliegue nuevo` (Record new deployment).
+1. Click `Grabar otro` (Record another) next to the deployment list, or `Grabar` (Record) on the setup screen (`Usar el automático` there skips the recording).
 2. Enter a name for the deployment when prompted (e.g. `Barch` or `GoblinFarm`).
 3. Switch to your Clash of Clans window and deploy your troops manually.
    - The recorder captures mouse down, mouse up, dragging motions, mouse-wheel scrolls (used to scroll the army selection ribbon), and pauses between actions.
-4. Press `F9` (or click `Terminar grabación (F9)` in the macro interface) to stop and save the recording.
+4. Press `F9` (or click `Terminar grabación` in the macro interface) to stop and save the recording.
 5. The recording is saved as JSON in `data/recordings/<name>.json`.
-6. Select the active deployment from the `Despliegue` (Deployment) dropdown menu in any account tab.
+6. Select the active deployment from the `Despliega con` (Deploy with) list in any account tab.
 
 ---
 
 ## Settings & Modes
 
-Settings are configured individually per tab under the `Reglas` (Rules) card. When an account is actively attacking, rule entries are locked to prevent configuration conflicts.
+Each account has its own settings, written as sentences on its screen. Rules that the chosen village does not use are hidden and keep their value. While an account attacks its rules cannot be changed: stop it first.
 
 ### Minimum Loot Thresholds
 
@@ -144,72 +144,67 @@ Both resources must meet or exceed their respective thresholds. If either resour
 
 The bot monitors the battle and clicks `Rendirse` (Surrender) followed by `Vale` (OK) when either condition is met:
 
-- **`el daño supera ... %` (Damage %)**: Surrenders when total base destruction exceeds this percentage (`surrender_pct`, default `50%`). Set to `100` to let attacks run to completion.
-- **`o quedan menos de ...` (Time Remaining)**: Surrenders when the battle clock drops below this time limit (`surrender_time_s`, default `2:20` / 140 seconds). Enter in `m:ss` format (e.g. `2:20` or `1:30`). Set to `0:00` to disable the timer rule.
+- **`Se rinde al pasar del ... % de daño` (Damage %)**: Surrenders when total base destruction exceeds this percentage (`surrender_pct`, default `50%`). Set to `100` to let attacks run to completion.
+- **`o si quedan menos de ... min.` (Time Remaining)**: Surrenders when the battle clock drops below this time limit (`surrender_time_s`, default `2:20` / 140 seconds). Enter in `m:ss` format (e.g. `2:20` or `1:30`). Set to `0:00` to disable the timer rule.
 - **Grace Period**: The timer rule is ignored during the first 20 battle polling cycles (~10 seconds) after deployment completes. This ensures background window processing cannot trigger an immediate surrender before troops engage.
 
-### Village and Upgrades (`Aldea`, `Entre ataques`)
+### Village and Upgrades (`¿Dónde ataca?`, `Entre ataques`)
 
 Choose the village to attack and the upgrade strategy:
 
 | Selector | Option | Description |
 | :--- | :--- | :--- |
-| `Aldea` | `Principal` | Attacks and upgrades in the main village. |
-| `Aldea` | `Nocturna` | Only farms the Builder Base. `Entre ataques` offers `Solo atacar` (stops when its gold is full) and `Mejorar muros` (walls with gold or elixir, plus the cheapest upgrade for a spare builder). |
-| `Aldea` | `Las dos` | Main village first; when nothing is left to do there, farms the Builder Base until its gold is full. |
+| `¿Dónde ataca?` | `Principal` | Attacks and upgrades in the main village. |
+| `¿Dónde ataca?` | `Nocturna` | Only farms the Builder Base. `Entre ataques` offers `Solo atacar` (stops when its gold is full) and `Mejorar muros` (walls with gold or elixir, plus the cheapest upgrade for a spare builder). |
+| `¿Dónde ataca?` | `Las dos` | Main village first; when nothing is left to do there, farms the Builder Base until its gold is full. |
 | `Entre ataques` | `Solo atacar` | Attacks continuously without upgrading. |
 | `Entre ataques` | `Mejorar muros` | Attacks until a storage is full, then upgrades walls, keeping one builder free for them. |
-| `Entre ataques` | `Mejorar lo mas barato` | Attacks until a storage is full, then starts the cheapest available upgrade. |
-| `Entre ataques` | `Mejorar lo mas caro` | Attacks until a storage is full, then starts the most expensive upgrade it can pay in the builders list, or in research if builders have none (not compared between lists). |
-| `Entre ataques` | `Mejorar heroes` | Attacks until a storage is full, then starts a hero upgrade. |
+| `Entre ataques` | `Mejorar lo más barato` | Attacks until a storage is full, then starts the cheapest available upgrade. |
+| `Entre ataques` | `Mejorar lo más caro` | Attacks until a storage is full, then starts the most expensive upgrade it can pay in the builders list, or in research if builders have none (not compared between lists). |
+| `Entre ataques` | `Mejorar héroes` | Attacks until a storage is full, then starts a hero upgrade. |
 
 With cheapest, most expensive or heroes: if nothing of that kind can be started, the bot starts any other upgrade, and if nothing at all can be started it checks again every 5 minutes.
 
 #### Clan Games (`Juegos del Clan`)
 
-With `Aldea` set to `Juegos del Clan` the bot takes the easiest challenge on the board (multiplayer loot first), attacks until it is complete and takes the next one, up to the maximum score. It never discards a challenge and ignores those that need a given troop, spell or time limit. A challenge that does not move is kept and attacked until it expires. The game must be in Spanish and Windows needs its Spanish OCR language (installed with the Spanish language pack).
+With the village set to `Juegos del Clan` the bot takes the easiest challenge on the board (multiplayer loot first), attacks until it is complete and takes the next one, up to the maximum score. It never discards a challenge and ignores those that need a given troop, spell or time limit. A challenge that does not move is kept and attacked until it expires. The game must be in Spanish and Windows needs its Spanish OCR language (installed with the Spanish language pack).
 
 ### Additional Rule Options
 
-- **`Parar si los depositos estan llenos` (`stop_when_full`)**:
+- **`Parar cuando los depósitos estén llenos` (`stop_when_full`)**:
   Monitors the visual fill level of your gold and elixir storage bars at the top right of the village screen. If both storages are full, attacks pause until resources are spent. A configured dark elixir bar is unknown rather than full when it cannot be read.
-- **`Solo simular (no pulsa nada)` (session only, not saved)**:
+- **`Solo simular, sin pulsar nada` (session only, not saved)**:
   Simulate-only mode. The bot captures the active screen, executes OCR on loot, damage, and clock readings, and logs whether it would attack or skip without sending any mouse clicks or keystrokes to the game.
 
 ---
 
 ## Monitoring & Activity Log
 
-### Status Card & Phase Stepper
+### Status and Phase Path
 
-The `Estado` (State) card displays real-time progress:
+The title says what the account is doing (e.g. `Listo para atacar` / Ready to attack, `Buscando aldea` / Searching village, `Esperando un constructor libre` / Waiting for a builder, `Parando…` / Stopping). The line under it counts the attacks of the session and the times the bot got itself unstuck.
 
-- **State Title**: Current high-level status (e.g. `Listo para atacar` / Ready to attack, `Buscando aldea` / Searching village, `Parando…` / Stopping).
-- **Session Attack Counter**: Total successful attacks completed during the current application session.
-- **Phase Stepper**: Visual indicator showing the active phase of the attack loop:
-  `Buscar` (Search) → `Evaluar` (Evaluate) → `Desplegar` (Deploy) → `Vigilar` (Watch) → `Rendirse` (Surrender) → `Volver` (Return).
+During an attack a path shows the current step: `Buscar` (Search) → `Evaluar` (Evaluate) → `Desplegar` (Deploy) → `Vigilar` (Watch) → `Rendirse` (Surrender) → `Volver` (Return). It is hidden between attacks, for example while upgrading or in the night village.
 
-### Perception Tiles (`Lo que ve el bot`)
+### Readings
 
-Shows what the bot's vision system reads in real time:
+While attacking, the screen shows what the bot reads. When it is stopped, click `Ver lo que lee el bot` (See what the bot reads) at the bottom.
 
-- **`Oro` (Gold)**: Parsed gold reading with status text (`supera ...` or `no llega a ...`).
-- **`Elixir` (Elixir)**: Parsed elixir reading with threshold status.
-- **`Daño` (Damage)**: Parsed destruction percentage with a visual fill bar progressing toward your surrender target.
-- **`Reloj` (Clock)**: Parsed countdown timer with active rule status.
-- **`Leer ahora` (Read now)**: Captures the screen immediately and displays current OCR values in the tiles and log.
+- **`Oro` (Gold)** and **`Elixir`**: loot read, and whether it exceeds your minimum.
+- **`Daño` (Damage)** and **`Tiempo restante` (Time left)**: bars with a mark at the point where the bot surrenders.
+- **`Leer ahora` (Read now)**: captures the screen and updates the readings and the log.
 
-### Activity Log (`Registro`)
+### Activity Log (`Actividad`)
 
-The scrollable log box records timestamped actions and status updates with color tags:
+The last lines appear by themselves once something happens; `Ver todo` (See all) enlarges the panel. The full logs are files: `Ajustes` → `Abrir carpeta` (Open folder). Colours:
 
 - **Green (`ok`)**: Attack initiated (`Atacando`), attack finished (`Ataque N completado`), upgrade started (`Mejora lanzada`), hash verification passed (`Hash correcto`).
 - **Yellow (`warn`)**: Skipping village (`Siguiente`), waiting for screens (`Sigo esperando`), initiating surrender (`Rindiendose`), pressing a game dialog (`Aviso de recarga`), full storage with no free builder (`Deposito lleno`), cancelling a search that does not advance.
 - **Red (`bad`)**: Errors, timeouts, recoveries (`Error`, `No se pudo`, `Atencion`, `Tiempo agotado`, `Intento recuperar`).
 
-### Window size and layout
+### Window size and other screens
 
-The window can be resized freely (minimum about 560 x 520). On a wide window the cards go in two columns; on a narrow one they stack in one, the four reading tiles go 2 x 2 and the buttons wrap. Between the cards and the log there is a divider you can drag: until you do, the cards show whole when the log can keep its size under them, and the log takes any spare height; once you drag it, your split stays. While the bot is running the state card also shows `Esperando un constructor libre` (walls mode waiting for a builder), `Mejorando` and `Recuperandose de un atasco`, and a `Recuperaciones` counter appears next to the attack counter once the bot had to recover.
+The window can be resized freely (minimum 800 x 600). `Atascos` lists the times the bot got stuck, grouped by reason. `Ajustes` holds updates, the logs folder and removing an account.
 
 ---
 
@@ -221,7 +216,7 @@ Global hotkeys operate system-wide even when CoC Macro or Google Play Games is i
 - **`F9` (End Recording)**: Finishes and saves the active troop deployment recording.
 - **Per-Tab Controls**:
   - `Empezar` (Start): Starts the automated attack loop for the current tab.
-  - `Parar (F8)` (Stop): Stops the automated loop for the current tab.
+  - `Parar` (Stop): Stops the automated loop for the current tab.
 
 ---
 
@@ -249,14 +244,14 @@ Global hotkeys operate system-wide even when CoC Macro or Google Play Games is i
 ### Inactivity Disconnections & Popups
 
 - **Automatic Recovery**: If Clash of Clans shows a system dialog (disconnected due to inactivity, a server or connection error), the bot presses its button (`VOLVER A CARGAR` or whatever it says) and waits up to 5 minutes for the village to reload. It does so every time, with no limit, also in the middle of a search or a battle. A dialog that is not the inactivity one is saved to `data/debug` first. Note: this includes the "another device is connecting" dialog, so the bot will take the session back from your phone while it runs.
-- **Getting unstuck**: a step that times out no longer ends the run. The bot saves a capture (`*_stuck_*` in `data/debug`), closes whatever is open (a notice, a menu, the results, a battle, a search that does not advance such as `No se ha podido atacar esta aldea`); if the `Batalla` menu was left open because a press of `Buscar batalla` was lost, it goes on from that menu instead of waiting for a village that is hidden behind it, goes back to the village and continues; it pauses 30 s after a recovery, longer after each one in a row (up to 5 minutes). Only `Parar (F8)` or closing the game window stops it.
+- **Getting unstuck**: a step that times out no longer ends the run. The bot saves a capture (`*_stuck_*` in `data/debug`), closes whatever is open (a notice, a menu, the results, a battle, a search that does not advance such as `No se ha podido atacar esta aldea`); if the `Batalla` menu was left open because a press of `Buscar batalla` was lost, it goes on from that menu instead of waiting for a village that is hidden behind it, goes back to the village and continues; it pauses 30 s after a recovery, longer after each one in a row (up to 5 minutes). Only `Parar` or closing the game window stops it.
 - **Popup Handling**: The star bonus is collected by itself: the chest is tapped until it opens and its reward is accepted with `Continuar`. Other notices (`Vale`) are closed before starting search clicks. With the star bonus the scout screen shows `Botin disponible x2` and the loot in yellow; the bot reads it like the usual loot.
 - **No-Gem Guarantee**: If a builder is unavailable during an upgrade, the game prompts to finish existing tasks with gems. The bot automatically clicks the close button (`X`) and logs: `No hay constructores libres: cierro el aviso sin gastar gemas`. The bot never spends gems.
 
 ### Application Updates
 
-- **Automatic Check**: Enable `Buscar actualizaciones al abrir` (Check for updates on startup) in the footer to check for new releases automatically upon launch.
-- **Manual Check**: Click `Buscar actualizaciones` (Check for updates) in the footer at any time.
+- **Automatic Check**: Enable `Buscar al abrir la app` (Check for updates on startup) in `Ajustes` to check for new releases automatically upon launch.
+- **Manual Check**: Click `Buscar ahora` (Check now) in `Ajustes` at any time.
 - **Update Workflow**: The updater queries the project's GitHub Releases page over HTTPS, downloads `CoCMacro.exe`, verifies its SHA-256 hash against the release digest, renames the running binary, and restarts the application seamlessly.
 - **Running From Source**: In-app updating is only available for the packaged executable. If running from source, update using standard git commands:
   ```bash
@@ -275,6 +270,6 @@ Because these files contain screen captures and configuration details from your 
 
 ## Despliegue automatico
 
-Elige **Automatico** en Despliegue: el bot lee tu barra de tropas y las suelta con los atajos de teclado del juego,
+Elige **Automático** en Despliega con: el bot lee tu barra de tropas y las suelta con los atajos de teclado del juego,
 asi que puedes cambiar de ejercito sin grabar nada. Las tropas entran en circulo por todo el borde y, unos
 segundos despues, lanza los hechizos desde ese anillo hacia el centro.

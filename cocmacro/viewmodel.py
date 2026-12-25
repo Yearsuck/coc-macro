@@ -7,8 +7,8 @@ PHASES = [("search", "Buscar"), ("evaluate", "Evaluar"), ("deploy", "Desplegar")
 PHASE_TITLES = {"search": "Buscando aldea", "evaluate": "Evaluando aldea", "deploy": "Desplegando tropas",
                 "watch": "Vigilando la batalla", "surrender": "Rindiéndose", "back": "Volviendo al pueblo",
                 "upgrade": "Mejorando", "wait_builder": "Esperando un constructor libre",
-                "builder_base": "Farmeando en la aldea pequena",
-                "recover": "Recuperandose de un atasco"}
+                "builder_base": "Farmeando en la aldea pequeña",
+                "recover": "Recuperándose de un atasco"}
 
 
 def fmt_int(n: int | None) -> str:
@@ -66,10 +66,10 @@ def chips(game: tuple[int, int] | None, missing: list[str], deployment: str | No
 def setup_steps(missing: list[str], deployment_ok: bool) -> list[dict]:
     cal_done = not missing
     return [
-        {"n": 1, "title": "Calibrar botones y zonas", "done": cal_done, "active": not cal_done,
-         "help": "Un ataque guiado: clica los botones y arrastra sobre los números del oro, elixir, daño y reloj. "
+        {"n": 1, "title": "Enséñale dónde están los botones", "done": cal_done, "active": not cal_done,
+         "help": "Haz un ataque normal. La app te dice encima del juego qué pulsar y qué números marcar. "
                  "Verás un recuadro punteado con la zona sugerida."},
-        {"n": 2, "title": "Grabar tu despliegue", "done": deployment_ok, "active": cal_done and not deployment_ok,
+        {"n": 2, "title": "Graba cómo despliegas tus tropas", "done": deployment_ok, "active": cal_done and not deployment_ok,
          "help": "Despliega tus tropas una vez y pulsa F9 para terminar. Puedes guardar varios."},
     ]
 
@@ -78,9 +78,9 @@ VILLAGES = [("main", "Principal"), ("builder", "Nocturna"), ("both", "Las dos"),
 UPGRADES = [
     ("none", "Solo atacar"),
     ("walls", "Mejorar muros"),
-    ("cheapest", "Mejorar lo mas barato"),
-    ("expensive", "Mejorar lo mas caro"),
-    ("heroes", "Mejorar heroes"),
+    ("cheapest", "Mejorar lo más barato"),
+    ("expensive", "Mejorar lo más caro"),
+    ("heroes", "Mejorar héroes"),
 ]
 
 
@@ -104,21 +104,21 @@ VILLAGE_HELP = {
     "main": "Ataca y mejora en la aldea principal.",
     "builder": "Solo farmea la aldea nocturna. Puede mejorar sus muros.",
     "both": "Aldea principal y, cuando no queda nada que hacer, farmea la nocturna hasta llenar su oro. "
-            "Con muros, tambien mejora los de la nocturna.",
-    "clan_games": "Juegos del Clan: acepta el desafio mas facil (botin primero), ataca hasta completarlo y coge "
-                  "otro, hasta la puntuacion maxima. No mejora nada ni desecha desafios.",
+            "Con muros, también mejora los de la nocturna.",
+    "clan_games": "Juegos del Clan: acepta el desafío más fácil (botín primero), ataca hasta completarlo y coge "
+                  "otro, hasta la puntuación máxima. No mejora nada ni desecha desafíos.",
 }
 
 UPGRADE_HELP = {
     "none": "Solo ataca; no mejora entre ataques.",
     "walls": "Ataca hasta llenar oro o elixir, mejora muros con los dos y vuelve a atacar. "
-             "Mientras no hay constructor libre, farmea en la aldea pequena.",
-    "cheapest": "Ataca hasta llenar un deposito y mejora lo mas barato; si no queda, mejora cualquier cosa. "
+             "Mientras no hay constructor libre, farmea en la aldea pequeña.",
+    "cheapest": "Ataca hasta llenar un depósito y mejora lo más barato; si no queda, mejora cualquier cosa. "
                 "Si no puede iniciar nada, vuelve a comprobarlo cada 5 minutos.",
-    "expensive": "Ataca hasta llenar un deposito y mejora lo mas caro que pueda pagar, primero en constructores y "
-                 "luego en investigacion; si no queda, mejora cualquier cosa. Si no puede iniciar nada, "
+    "expensive": "Ataca hasta llenar un depósito y mejora lo más caro que pueda pagar, primero en constructores y "
+                 "luego en investigación; si no queda, mejora cualquier cosa. Si no puede iniciar nada, "
                  "vuelve a comprobarlo cada 5 minutos.",
-    "heroes": "Ataca hasta llenar un deposito y mejora heroes; si no quedan, mejora cualquier cosa. "
+    "heroes": "Ataca hasta llenar un depósito y mejora héroes; si no quedan, mejora cualquier cosa. "
               "Si no puede iniciar nada, vuelve a comprobarlo cada 5 minutos.",
 }
 
@@ -130,8 +130,8 @@ def village_help(village: str) -> str:
 # The night village only knows how to upgrade walls (and, with them, one cheap building per spare builder).
 NIGHT_UPGRADE_HELP = {
     "none": "Solo ataca hasta llenar el oro de la aldea nocturna y para.",
-    "walls": "Ataca y, con oro o elixir lleno, mejora muros en lotes. Con mas de un constructor libre pone la "
-             "mejora mas barata.",
+    "walls": "Ataca y, con oro o elixir lleno, mejora muros en lotes. Con más de un constructor libre pone la "
+             "mejora más barata.",
 }
 
 

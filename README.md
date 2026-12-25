@@ -14,15 +14,15 @@ Windows desktop automation app for Clash of Clans running in **Google Play Games
 
 - **Multi-Account Tabs**: Run up to 4 accounts concurrently in separate tabs, each driving its own game window with independent settings.
 - **Automated Farming Loop**: Clicks `Batalla` (Battle) → `Buscar batalla` (Find a Match) → `Atacar` (Attack), reads enemy gold and elixir, and skips with `Siguiente` (Next) until targets meet your minimums.
-- **Automatic Deployment** (default, `Automatico`): reads your troop bar and deploys whatever army is loaded with the in-game keyboard shortcuts, just outside the red zone line, then casts the spells. No recording needed.
+- **Automatic Deployment** (default, `Automático`): reads your troop bar and deploys whatever army is loaded with the in-game keyboard shortcuts, just outside the red zone line, then casts the spells. No recording needed.
 - **Recorded Deployments**: or record your own deployment and replay it (clicks, drags, mouse-wheel turns and pauses).
 - **Smart Surrender**: Surrenders when battle destruction reaches a target damage percentage or when the countdown clock drops below a set cutoff.
-- **Village** (`Aldea`): main village, Builder Base, or both (main first; when nothing is left to do there, the Builder Base until its gold is full).
+- **Village** (`¿Dónde ataca?`): main village, Builder Base, or both (main first; when nothing is left to do there, the Builder Base until its gold is full).
 - **Between attacks** (`Entre ataques`):
   - `Solo atacar` (attack only).
   - `Mejorar muros` (walls): attacks until gold or elixir is full, then upgrades walls, keeping one builder for them.
-  - `Mejorar lo mas barato` / `lo mas caro` / `heroes`: attacks until a storage is full, then starts that upgrade, or any other one if none of that kind can start. With nothing to start it looks again every 5 minutes.
-- **Storage Protection**: Optionally pauses attacks when gold and elixir storages are completely full (`Parar si los depositos estan llenos`).
+  - `Mejorar lo más barato` / `lo más caro` / `héroes`: attacks until a storage is full, then starts that upgrade, or any other one if none of that kind can start. With nothing to start it looks again every 5 minutes.
+- **Storage Protection**: Optionally pauses attacks when gold and elixir storages are completely full (`Parar cuando los depósitos estén llenos`).
 - **Resilience**: Presses system dialogs (inactivity, server errors: `VOLVER A CARGAR` / Reload), dismisses star bonus or gem dialog popups, and gets back to the village and carries on after a step times out.
 - **Background Execution**: Works with the game window behind other applications without requiring window focus.
 - **In-App Updater**: Checks the project's GitHub Releases page for new versions, verifies SHA-256 hashes, and safely updates the executable.
@@ -38,9 +38,9 @@ Windows desktop automation app for Clash of Clans running in **Google Play Games
 
 1. Download `CoCMacro-Setup.exe` from the project's GitHub Releases page and run it: it installs the app for your user, with Start menu and desktop shortcuts (no administrator rights). `CoCMacro.exe` is the same app without installing. Or run from source with `python -m cocmacro`; the old window is available with `--tk`.
 2. Open Clash of Clans in Google Play Games for PC. Keep the window restored (not minimized).
-3. Select your game window from the `Ventana` (Window) dropdown.
-4. **Calibration**: Shipped templates support standard 16:9 Spanish game windows out of the box. For other languages or window shapes, click `Calibrar` (Calibrate) and follow the on-screen prompts.
-5. **Deployment**: leave `Automatico`, or click `Grabar despliegue` (record), deploy your army in-game and press `F9`.
+3. Select your game window under `Cambiar ventana` (Change window).
+4. **Calibration**: Shipped templates support standard 16:9 Spanish game windows out of the box. For other languages or window shapes, click `Volver a calibrar` (Calibrate again) and follow the on-screen prompts.
+5. **Deployment**: leave `Automático`, or click `Grabar otro` (record another), deploy your army in-game and press `F9`.
 6. Set loot minimums and surrender conditions, then click `Empezar` (Start). Test your settings first with `Solo simular` (Simulate only).
 
 Settings, calibration templates, and recordings are stored in a `data/` folder next to the program (to keep the ones of a copy you already use, choose its folder in the installer). They contain screen crops from your personal game session: **never share this folder**.

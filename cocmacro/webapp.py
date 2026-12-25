@@ -11,7 +11,7 @@ from cocmacro.controller import Controller
 from cocmacro.overlay_thread import OverlayThread
 
 WARNING = (
-    "Supercell prohibe automatizar ataques con macros.\n"
+    "Supercell prohíbe automatizar ataques con macros.\n"
     "Usar esta app puede suponer el BAN de tu cuenta. Lo haces bajo tu responsabilidad.\n\n"
     "F8 = parar todo, F9 = terminar de grabar un despliegue."
 )

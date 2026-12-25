@@ -96,6 +96,7 @@ def test_fresh_data_dir_one_account_setup_and_json_serializable(tmp_path):
         assert acc["mode"] == "idle"                    # nothing to record: the deployment is automatic
         assert acc["can_start"] is True
         assert acc["can_calibrate"] is True
+        assert acc["game_found"] is False
         assert len(acc["chips"]) == 3
         assert len(acc["setup_steps"]) == 2
         assert len(acc["rules"]["villages"]) == len(vm.VILLAGES)
@@ -800,5 +801,45 @@ def test_stuck_summary_aggregates_reasons_and_keeps_last_record(tmp_path):
             {"reason": "Tiempo agotado (#s)", "count": 3, "time": "2026-12-04T12:00:00", "screens": {"scout": "0.8"}},
             {"reason": "Sin botones", "count": 1, "time": "2026-12-04T09:00:00", "screens": {"results": "0.2"}},
         ]
+    finally:
+        ctrl.dispose()
+
+
+def test_state_says_whether_the_game_is_found(tmp_path):
+    ctrl = Controller(tmp_path, lambda ev: None, deps=_make_deps(find_window=lambda title="": GameWindow(10, 1296, 729)))
+    try:
+        assert ctrl.state()["accounts"][0]["game_found"] is True
+    finally:
+        ctrl.dispose()
+
+
+def test_the_answer_to_an_update_check_is_marked_as_such(tmp_path):
+    events: list[dict] = []
+    ctrl = Controller(tmp_path, events.append, deps=_make_deps())
+    try:
+        ctrl.check_update(manual=True)
+        answers = [ev for ev in events if ev["type"] == "log"]
+        assert len(answers) == 1 and answers[0]["topic"] == "update" and "al dia" in answers[0]["message"]
+    finally:
+        ctrl.dispose()
+
+
+def test_a_failed_update_download_is_reported_as_an_update_answer(tmp_path):
+    def broken(info, dest, progress=None):
+        raise RuntimeError("sin red")
+
+    events: list[dict] = []
+    info = SimpleNamespace(version="9.9.9", url="", sha256="", size=0, notes="")
+    ctrl = Controller(tmp_path, events.append, deps=_make_deps(is_frozen=lambda: True, updater=SimpleNamespace(
+        check=lambda current: info, new_path_for=updater.new_path_for, download=broken,
+        apply_update=lambda dest, exe: None, cleanup_old=lambda exe: None)))
+    try:
+        ctrl.check_update(manual=True)
+        ctrl.install_update()
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and not any("sin red" in ev.get("message", "") for ev in list(events)):
+            time.sleep(0.01)
+        failed = [ev for ev in events if "sin red" in ev.get("message", "")]
+        assert [ev.get("topic") for ev in failed] == ["update"]
     finally:
         ctrl.dispose()
