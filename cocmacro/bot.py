@@ -4,6 +4,7 @@ import time
 from typing import Callable, Protocol
 
 from cocmacro import decisions
+from cocmacro.challenges import Challenge
 from cocmacro.config import Config
 from cocmacro.winctl import WindowMinimized, WindowNotFound
 
@@ -42,6 +43,9 @@ RECOVER_STEPS = 20        # rounds of recovery before giving up
 RECOVER_IDLE_S = 5        # seconds to wait on an unrecognised screen during recovery
 RECOVER_PAUSE_S = 30      # base pause between recovery attempts
 RECOVER_PAUSE_MAX_S = 300 # maximum pause between recovery attempts
+CLAN_WAIT_S = 600         # nothing on the Clan Games board worth taking: look again after this
+CLAN_STALL = 6            # attacks in a row that leave the challenge's bar as it was before saying so
+CLAN_POPUPS = 4           # notices closed, at most, before looking at the board
 
 
 class Game(Protocol):
@@ -901,10 +905,96 @@ class Bot:
                 self.log(str(e))
                 return
 
+    # -- Clan Games -----------------------------------------------------
+    def _clan_attack(self, challenge) -> bool:
+        """One attack that works towards `challenge`. Only loot keeps the surrender rules: every other kind needs
+        the troops to go on destroying."""
+        if challenge.village == "builder":
+            self._last_stuck = None
+            self._phase("builder_base")
+            return bool(self.game.builder_attack(self.log, self._check_visit))
+        saved = self.cfg.surrender_pct, self.cfg.surrender_time_s
+        if challenge.kind != "loot":
+            self.cfg.surrender_pct, self.cfg.surrender_time_s = 100, 0
+        try:
+            return self.run_once()
+        finally:
+            self.cfg.surrender_pct, self.cfg.surrender_time_s = saved
+
+    def _clan_step(self, seen: list) -> bool:
+        """Look at the board and attack once. False: the run is over. `seen` holds [challenge, bar, attacks without
+        progress] between steps."""
+        self._reload_if_disconnected()
+        self._leave_builder_base()
+        self._leave_results()
+        self._close_leftover_menu()
+        for _ in range(CLAN_POPUPS):       # the star bonus covers the toolbar while Batalla still shows behind it
+            if not self._dismiss_popup():
+                break
+        if self._battle_menu_open():       # it covers the toolbar, and only an attack goes on from it
+            self.run_once()
+            return True
+        status = self.game.clan_games(self.log, self._check)
+        if status is None:
+            raise _Stuck("No consigo abrir los Juegos del Clan")
+        if status.over:
+            self.log("Los Juegos del Clan ya no estan en Eventos: paro")
+            return False
+        self.log(f"Juegos del Clan: {status.score}/{status.target} puntos")
+        if status.score >= status.target:
+            self.log("Puntuacion maxima: paro")
+            return False
+        if status.unread:                  # go on with what was being done; failing that, a full attack helps most
+            status.active = seen[0] if seen else Challenge("stars", "main")
+        if status.active is None:
+            self.log("Ningun desafio que sepa hacer: vuelvo a mirar en 10 minutos")
+            self._nap(CLAN_WAIT_S)
+            return True
+        if seen and seen[0] == status.active and self.game.same_progress(seen[1], status.progress):
+            seen[2] += 1
+        else:
+            seen[:] = [status.active, status.progress, 0]
+        seen[1] = status.progress
+        if seen[2] == CLAN_STALL:          # its own timer frees the slot: discarding is the owner's call
+            self.log(f"El desafio no avanza tras {CLAN_STALL} ataques: sigo hasta que caduque (no lo desecho)")
+        if not self._clan_attack(status.active) and not self.stop.is_set():
+            raise self._last_stuck or _Stuck("El ataque no se pudo hacer")     # recover and back off
+        return True
+
+    def _clan_loop(self) -> None:
+        seen, recoveries = [], 0
+        while not self.stop.is_set():
+            try:
+                if not self._clan_step(seen):
+                    return
+                recoveries = 0
+                continue
+            except _Stuck as e:
+                stuck = e
+            except (_Abort, WindowNotFound, WindowMinimized) as e:
+                self.log(str(e))
+                return
+            except Exception as e:
+                stuck = _Stuck(f"Error inesperado: {e!r}")
+            self.log(str(stuck))
+            recoveries += 1
+            self.recoveries_done += 1
+            try:
+                self._stuck(str(stuck))
+                self._recover(str(stuck))
+                self._nap(min(RECOVER_PAUSE_S * recoveries, RECOVER_PAUSE_MAX_S))
+            except (_Abort, WindowNotFound, WindowMinimized) as e:
+                self.log(str(e))
+                return
+
     def run(self) -> None:
         """Attack until stopped. Only F8 / Stop or a lost window end the run: a step that got stuck is
         recovered from (back to the village) and the loop goes on, pausing longer after each recovery in a row
         so a broken screen is not hammered."""
+        if self.cfg.village == "clan_games":
+            if not self.dry_run:
+                self._clan_loop()
+            return
         if self.cfg.village == "builder":
             self._night_loop()
             return

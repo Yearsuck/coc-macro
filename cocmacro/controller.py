@@ -175,14 +175,16 @@ class Controller:
             title = acc.cfg.window_title
         return self._deps.find_window(title)
 
-    def _log(self, index: int, msg: str) -> None:
+    def _log(self, index: int, msg: str, topic: str = "") -> None:
+        """`topic` lets a window show the line where it was asked for ("update": the settings), not only in the log."""
         runlog.write_log(self.data_dir, index, msg)
-        self._emit({
+        ev = {
             "type": "log",
             "account": index,
             "message": msg,
             "level": vm.log_level(msg),
-        })
+        }
+        self._emit({**ev, "topic": topic} if topic else ev)
 
     def _emit_overlay(self, index: int, op: str, args: Any) -> None:
         self._emit({
@@ -430,6 +432,7 @@ class Controller:
                 "title": cfg.account_name or f"Cuenta {idx}",
                 "window_title": cfg.window_title,
                 "windows": win_items,
+                "game_found": game_size is not None,
                 "chips": chips,
                 "setup_steps": setup_steps,
                 "mode": mode,
@@ -524,7 +527,7 @@ class Controller:
                     elixir_min = _parse_int(rules["elixir_min"]) if "elixir_min" in rules else cfg.elixir_min
                     surrender_pct = _parse_int(rules["surrender_pct"]) if "surrender_pct" in rules else cfg.surrender_pct
                 except (ValueError, TypeError):
-                    return "Oro, elixir y % deben ser numeros enteros"
+                    return "Oro, elixir y % deben ser números enteros"
 
                 try:
                     if "surrender_time" in rules:
@@ -915,7 +918,7 @@ class Controller:
             info = self._deps.updater.check(self._deps.version)
         except Exception as e:
             if manual:
-                self._log(primary.index, f"No se pudo comprobar actualizaciones: {e}")
+                self._log(primary.index, f"No se pudo comprobar actualizaciones: {e}", topic="update")
             return
         if info:
             with self._lock:
@@ -933,7 +936,7 @@ class Controller:
                 },
             })
         elif manual:
-            self._log(primary.index, f"Estas al dia (v{self._deps.version})")
+            self._log(primary.index, f"Estas al dia (v{self._deps.version})", topic="update")
 
     def install_update(self) -> None:
         primary = self._primary_account()
@@ -942,12 +945,12 @@ class Controller:
         if uinfo is None:
             return
         if not self._deps.is_frozen():
-            self._log(primary.index, "Estas ejecutando desde el codigo: actualiza con git pull")
+            self._log(primary.index, "Estas ejecutando desde el codigo: actualiza con git pull", topic="update")
             return
         with self._lock:
             any_busy = any(a.busy for a in self._accounts)
         if any_busy:
-            self._log(primary.index, "Para el bot antes de actualizar")
+            self._log(primary.index, "Para el bot antes de actualizar", topic="update")
             return
 
         def job() -> None:
@@ -958,15 +961,21 @@ class Controller:
             def progress(n: int) -> None:
                 if n - last[0] >= 10_000_000 or (uinfo.size and n >= uinfo.size):
                     last[0] = n
-                    self._log(primary.index, f"Descargando... {n // 1_000_000} MB")
+                    self._log(primary.index, f"Descargando... {n // 1_000_000} MB", topic="update")
 
-            self._log(primary.index, f"Descargando v{uinfo.version}...")
+            self._log(primary.index, f"Descargando v{uinfo.version}...", topic="update")
             self._deps.updater.download(uinfo, dest, progress=progress)
-            self._log(primary.index, "Hash correcto. Instalando y reiniciando...")
+            self._log(primary.index, "Hash correcto. Instalando y reiniciando...", topic="update")
             self._deps.updater.apply_update(dest, exe)
             self._emit({"type": "quit", "account": primary.index})
 
-        self._run_worker(primary, job)
+        def reported_job() -> None:
+            try:
+                job()
+            except Exception as e:                # the settings would go on saying "Descargando"
+                self._log(primary.index, f"Error: {e}", topic="update")
+
+        self._run_worker(primary, reported_job)
 
     def stuck_summary(self) -> list[dict[str, Any]]:
         """Aggregate stuck_*.jsonl records by normalised reason with count and latest record metadata."""

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import cv2
 
-from cocmacro import autodeploy, bb_walls, builder_base, frames, ocr, player, templates, upgrades, vision, winctl
+from cocmacro import autodeploy, bb_walls, builder_base, clan_games, frames, ocr, player, templates, upgrades, vision, winctl
 from cocmacro.config import Config
 from cocmacro.recorder import Recording
 
@@ -392,6 +392,21 @@ class RealGame:
 
         return builder_base.farm(scr, self.cfg, lambda: self.storage_levels()["gold"], log, check, time.sleep, spend,
                                  stay=self.cfg.village == "builder")
+
+    def clan_games(self, log, check):
+        """One look at the Clan Games board (accepting a challenge if none is in progress). The input channel is held:
+        a popup closes if the other window is activated."""
+        with winctl.exclusive_input(self.stop) as got:
+            if not got:
+                check()
+                return None
+            return clan_games.Board(_Screen(self, check), self.cfg, log, check, time.sleep).visit()
+
+    def same_progress(self, before, after) -> bool:
+        return clan_games.same_picture(before, after)
+
+    def builder_attack(self, log, check) -> bool:
+        return builder_base.attack_once(_Screen(self, check), self.cfg, log, check, time.sleep)
 
     def wake(self) -> None:
         winctl.wake_instance(self.win)

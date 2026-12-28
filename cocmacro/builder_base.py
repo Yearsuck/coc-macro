@@ -323,6 +323,15 @@ def _collect_cart(scr, log, check, sleep) -> None:
     log("Carro de elixir revisado")
 
 
+def attack_once(scr, cfg: Config, log, check, sleep) -> bool:
+    """Sail over, one attack whatever the storages say (a Clan Games challenge wants the battle), and sail home."""
+    if not _sail(scr, "bb_home", PAN_MAIN, log, check, sleep):
+        return False
+    _close_popups(scr, check, sleep)
+    done = attack(scr, cfg, log, check, sleep)
+    return leave(scr, log, check, sleep) is not False and done
+
+
 def farm(scr, cfg: Config, gold_full, log, check, sleep, spend=None, stay=False) -> str:
     """One visit: from the main village to the Builder Base, up to VISIT_ATTACKS attacks, the cart, and back.
     'full' (the Builder Base gold storage is full: no reason to come again), 'ok' (more to farm later) or 'failed'.

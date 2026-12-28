@@ -732,6 +732,7 @@ def test_village_and_upgrade_selectors_round_trip_and_disable_for_builder_villag
         assert panel.village_help.cget("text") == gui.vm.village_help(key)
         assert panel._read_cfg() is True
         assert panel.cfg.village == key
+    _pick_rule(panel, app, panel.village_combo, gui.vm.village_label("main"))     # Clan Games offers no upgrades
     for key, label in gui.vm.UPGRADES:
         _pick_rule(panel, app, panel.upgrade_combo, label)
         assert panel.upgrade_help.cget("text") == gui.vm.upgrade_help(key)

@@ -8,309 +8,279 @@
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
-  <div class="app-shell">
-    <aside class="sidebar" aria-label="Navegación de cuentas">
-      <div class="sidebar-head">
-        <div class="brand-row">
-          <img class="brand-logo" src="logo.png" alt="">
-          <h1 class="brand-title">CoC Macro</h1>
-          <span id="app-version" class="brand-version"></span>
-        </div>
+  <div id="app-shell" class="app-shell">
+    <header class="topbar">
+      <div class="brand"><img src="logo.png" alt=""><span class="brand-name">CoC Macro</span></div>
+      <nav class="tabs" aria-label="Cuentas">
+        <div id="account-list" class="tab-list"></div>
+        <button id="btn-add-account" type="button" class="btn-quiet">+ Cuenta</button>
+      </nav>
+      <div class="topbar-links">
+        <button id="btn-nav-stuck" type="button" class="btn-quiet">Atascos</button>
+        <button id="btn-nav-settings" type="button" class="btn-quiet">Ajustes</button>
       </div>
-
-      <div class="sidebar-section-label">Cuentas</div>
-      <nav id="account-list" class="account-list" aria-label="Cuentas"></nav>
-
-      <div class="sidebar-actions">
-        <button id="btn-add-account" type="button" class="btn btn-secondary btn-block">+ Añadir cuenta</button>
-        <button id="btn-nav-stuck" type="button" class="btn btn-secondary btn-block">Atascos</button>
-      </div>
-
-      <div class="sidebar-footer">
-        <span class="hotkey-pill">F8 para todo</span>
-        <span class="hotkey-hint">F9 termina una grabación</span>
-      </div>
-    </aside>
+    </header>
 
     <main class="main-area">
       <div id="global-banner" class="global-banner" role="alert" hidden>
         <span id="global-banner-text"></span>
-        <button id="btn-dismiss-banner" type="button" class="btn-icon" aria-label="Cerrar aviso">×</button>
+        <button id="btn-dismiss-banner" type="button" class="btn-close" aria-label="Cerrar aviso">×</button>
       </div>
 
       <!-- Account view -->
-      <section id="account-view" class="view-container">
-        <div class="selector-row">
-          <label for="win-select" class="selector-label">Ventana</label>
-          <select id="win-select" class="input select flex-grow"></select>
-          <button id="btn-win-refresh" type="button" class="btn btn-secondary btn-sm">Actualizar</button>
-        </div>
-
-        <header class="account-header">
-          <h2 id="account-title" class="account-title">Cuenta 1</h2>
-          <div id="chips-row" class="chips-row"></div>
-        </header>
-
-        <div class="cards-grid">
-          <div class="col-left">
-            <!-- Setup card (mode === "setup") -->
-            <section id="setup-card" class="card card-gold" hidden>
-              <div class="card-caption">Estado</div>
-              <h3 id="setup-title" class="state-title"></h3>
-              <p class="muted-text">
-                Solo hace falta una vez por cuenta y por tamaño de ventana. Haz un ataque normal y sigue las instrucciones que aparecen sobre el juego.
-              </p>
-              <div id="setup-steps" class="setup-steps"></div>
-              <div class="setup-footer">
-                <button type="button" class="btn btn-primary" disabled>▶ Empezar</button>
-                <span class="setup-why">Completa los pasos para poder empezar.</span>
-              </div>
-            </section>
-
-            <!-- State card (mode !== "setup") -->
-            <section id="state-card" class="card">
-              <div class="state-top">
-                <div class="card-caption">Estado</div>
-                <div class="counters">
-                  <div id="recoveries-box" class="counter-item" hidden>
-                    <span class="counter-label">Recuperaciones</span>
-                    <span id="recoveries-count" class="counter-val text-gold">0</span>
-                  </div>
-                  <div class="counter-item">
-                    <span class="counter-label">Ataques en esta sesión</span>
-                    <span id="attacks-count" class="counter-val">0</span>
-                  </div>
-                </div>
-              </div>
-              <h3 id="state-title" class="state-title">Listo para atacar</h3>
-
-              <div id="phase-stepper" class="stepper" hidden></div>
-
-              <div class="go-row">
-                <button id="btn-start" type="button" class="btn btn-primary">▶ Empezar</button>
-                <button id="btn-stop" type="button" class="btn btn-danger">■ Parar (F8)</button>
-              </div>
-
-              <label class="checkbox-row">
-                <input id="chk-dry" type="checkbox">
-                <span>Solo simular (no pulsa nada)</span>
-              </label>
-
-              <p id="state-hint" class="muted-text"></p>
-            </section>
-
-            <!-- Reading card (mode !== "setup") -->
-            <section id="reading-card" class="card">
-              <div class="card-head">
-                <div class="card-caption">Lo que ve el bot</div>
-                <button id="btn-read-now" type="button" class="btn btn-ghost btn-sm">Leer ahora</button>
-              </div>
-              <div class="tiles-grid">
-                <div class="tile">
-                  <div class="tile-name">Oro</div>
-                  <div id="tile-gold-val" class="tile-val text-gold">—</div>
-                  <div id="tile-gold-hint" class="tile-hint"></div>
-                </div>
-                <div class="tile">
-                  <div class="tile-name">Elixir</div>
-                  <div id="tile-elixir-val" class="tile-val text-pink">—</div>
-                  <div id="tile-elixir-hint" class="tile-hint"></div>
-                </div>
-                <div class="tile">
-                  <div class="tile-name">Daño</div>
-                  <div id="tile-damage-val" class="tile-val">—</div>
-                  <div class="progress-track" aria-hidden="true">
-                    <div id="tile-damage-bar" class="progress-fill"></div>
-                  </div>
-                  <div id="tile-damage-hint" class="tile-hint"></div>
-                </div>
-                <div class="tile">
-                  <div class="tile-name">Reloj</div>
-                  <div id="tile-time-val" class="tile-val">—</div>
-                  <div id="tile-time-hint" class="tile-hint"></div>
-                </div>
-              </div>
-            </section>
-
-            <!-- Preparation card (mode === "idle") -->
-            <section id="prep-card" class="card">
-              <div class="card-head">
-                <div class="card-caption">Preparación</div>
-                <span class="muted-small">Si cambias de cuenta o de tamaño de ventana, vuelve a calibrar.</span>
-              </div>
-              <div class="prep-buttons">
-                <button id="btn-calibrate" type="button" class="btn btn-secondary btn-sm">Calibrar botones y zonas</button>
-                <button id="btn-calibrate-timer" type="button" class="btn btn-secondary btn-sm">Calibrar reloj</button>
-                <button id="btn-record" type="button" class="btn btn-secondary btn-sm">Grabar despliegue nuevo</button>
-              </div>
-            </section>
+      <section id="account-view" hidden>
+        <div class="hero">
+          <div class="hero-text">
+            <h1 id="state-title"></h1>
+            <p id="state-hint"></p>
+            <div id="connection" class="connection">
+              <i id="connection-dot" class="dot" aria-hidden="true"></i>
+              <span id="connection-text"></span>
+              <button id="btn-pick-window" type="button" class="btn-link" aria-expanded="false" aria-controls="window-picker">Cambiar ventana</button>
+            </div>
+            <div id="window-picker" class="window-picker" hidden>
+              <label for="win-select">Ventana del juego</label>
+              <select id="win-select" class="input"></select>
+              <button id="btn-win-refresh" type="button" class="btn-link">Actualizar lista</button>
+            </div>
           </div>
-
-          <div class="col-right">
-            <!-- Rules card -->
-            <section id="rules-card" class="card">
-              <div id="rules-caption" class="card-caption">Reglas</div>
-
-              <div class="rules-group">
-                <div class="rules-heading">Atacar si hay más de</div>
-                <div class="two-fields">
-                  <div class="field">
-                    <label for="rule-gold" class="field-label">Oro</label>
-                    <input id="rule-gold" type="text" inputmode="numeric" class="input">
-                  </div>
-                  <div class="field">
-                    <label for="rule-elixir" class="field-label">Elixir</label>
-                    <input id="rule-elixir" type="text" inputmode="numeric" class="input">
-                  </div>
-                </div>
-              </div>
-
-              <div class="rules-group">
-                <div class="rules-heading">Rendirse cuando…</div>
-                <div class="inline-field">
-                  <label for="rule-pct">el daño supera</label>
-                  <input id="rule-pct" type="text" inputmode="numeric" class="input input-short input-right">
-                  <span>%</span>
-                </div>
-                <div class="inline-field">
-                  <label for="rule-time">o quedan menos de</label>
-                  <input id="rule-time" type="text" class="input input-short input-right" placeholder="2:20">
-                </div>
-                <div class="muted-small">0:00 desactiva la regla del reloj.</div>
-              </div>
-
-              <div class="rules-group">
-                <label for="rule-village" class="rules-heading">Aldea</label>
-                <select id="rule-village" class="input select"></select>
-                <p id="village-help" class="muted-small"></p>
-                <label for="rule-upgrade" class="rules-heading">Entre ataques</label>
-                <select id="rule-upgrade" class="input select"></select>
-                <p id="upgrade-help" class="muted-small"></p>
-                <label class="checkbox-row">
-                  <input id="rule-stop-full" type="checkbox">
-                  <span>Parar si los depósitos están llenos</span>
-                </label>
-              </div>
-
-              <div class="rules-group">
-                <label for="rule-deployment" class="rules-heading">Despliegue</label>
-                <select id="rule-deployment" class="input select"></select>
-              </div>
-
-              <p id="rules-error" class="inline-error" role="alert" hidden></p>
-            </section>
+          <div class="hero-action">
+            <button id="btn-start" type="button" class="btn btn-main">Empezar</button>
+            <button id="btn-stop" type="button" class="btn btn-main btn-stop" hidden>Parar</button>
+            <button id="btn-end-record" type="button" class="btn btn-main" hidden>Terminar grabación</button>
+            <label id="dry-row" class="check check-light">
+              <input id="chk-dry" type="checkbox">
+              <span>Solo simular, sin pulsar nada</span>
+            </label>
           </div>
         </div>
 
-        <!-- Log card -->
-        <section class="card log-card">
-          <div class="card-head">
-            <div class="card-caption">Registro</div>
-            <button id="btn-open-logs" type="button" class="btn btn-secondary btn-sm">Abrir carpeta de logs</button>
+        <!-- First time: what is missing -->
+        <section id="setup-card" class="board" aria-label="Preparación" hidden>
+          <div id="setup-steps"></div>
+        </section>
+
+        <!-- Ready: what the bot will do -->
+        <section id="rules-card" class="board" aria-label="Reglas" hidden>
+          <fieldset class="villages">
+            <legend>¿Dónde ataca?</legend>
+            <div id="village-tiles" class="village-tiles"></div>
+          </fieldset>
+          <select id="rule-village" aria-label="Aldea" hidden></select>
+          <p id="village-help" class="help"></p>
+
+          <div class="order">
+            <div id="row-loot" class="order-line">
+              <span>Ataca si hay más de</span>
+              <input id="rule-gold" type="text" inputmode="numeric" class="input input-num" aria-label="Oro mínimo" autocomplete="off">
+              <span class="unit"><i class="coin" aria-hidden="true"></i>oro y</span>
+              <input id="rule-elixir" type="text" inputmode="numeric" class="input input-num" aria-label="Elixir mínimo" autocomplete="off">
+              <span class="unit"><i class="drop" aria-hidden="true"></i>elixir.</span>
+            </div>
+            <div id="row-surrender" class="order-line">
+              <span>Se rinde al pasar del</span>
+              <input id="rule-pct" type="text" inputmode="numeric" class="input input-short" aria-label="Porcentaje de daño para rendirse" autocomplete="off">
+              <span>% de daño o si quedan menos de</span>
+              <span class="unit"><input id="rule-time" type="text" class="input input-short" aria-label="Tiempo restante para rendirse, en minutos y segundos" aria-describedby="time-help" placeholder="2:20" autocomplete="off">min.</span>
+              <span id="time-help" class="order-note">Con 0:00 no mira el reloj.</span>
+            </div>
+            <div id="row-upgrade" class="order-line">
+              <label for="rule-upgrade">Entre ataques:</label>
+              <select id="rule-upgrade" class="input"></select>
+              <p id="upgrade-help" class="order-note"></p>
+            </div>
+            <div id="row-deployment" class="order-line">
+              <label for="rule-deployment">Despliega con</label>
+              <select id="rule-deployment" class="input"></select>
+              <button id="btn-record" type="button" class="btn-link">Grabar otro</button>
+            </div>
+            <label id="row-stop-full" class="check">
+              <input id="rule-stop-full" type="checkbox">
+              <span>Parar cuando los depósitos estén llenos</span>
+            </label>
+          </div>
+          <p id="rules-error" class="inline-error" role="alert" hidden></p>
+        </section>
+
+        <!-- Attacking (and, when ready, on request): what the bot sees -->
+        <section id="live-card" class="board" aria-label="Lo que lee el bot" hidden>
+          <div id="reading-head" class="board-head">
+            <h2>Lo que lee el bot</h2>
+            <button id="btn-read-now" type="button" class="btn">Leer ahora</button>
+          </div>
+          <ol id="phase-stepper" class="path"></ol>
+          <div id="reading-grid" class="readings">
+            <div>
+              <div class="reading-name"><i class="coin" aria-hidden="true"></i>Oro</div>
+              <div id="tile-gold-val" class="reading-val">—</div>
+              <div id="tile-gold-hint" class="reading-hint"></div>
+            </div>
+            <div>
+              <div class="reading-name"><i class="drop" aria-hidden="true"></i>Elixir</div>
+              <div id="tile-elixir-val" class="reading-val">—</div>
+              <div id="tile-elixir-hint" class="reading-hint"></div>
+            </div>
+            <div>
+              <div class="reading-name">Daño</div>
+              <div id="tile-damage-val" class="reading-val">—</div>
+              <div class="meter" aria-hidden="true"><i id="tile-damage-bar" class="meter-damage"></i><b id="tile-damage-mark"></b></div>
+              <div id="tile-damage-hint" class="reading-hint"></div>
+            </div>
+            <div>
+              <div class="reading-name">Tiempo restante</div>
+              <div id="tile-time-val" class="reading-val">—</div>
+              <div class="meter" aria-hidden="true"><i id="tile-time-bar"></i><b id="tile-time-mark"></b></div>
+              <div id="tile-time-hint" class="reading-hint"></div>
+            </div>
+          </div>
+          <p id="live-summary" class="live-summary"></p>
+        </section>
+
+        <!-- On request: calibrate again -->
+        <section id="prep-card" class="board" aria-label="Volver a calibrar" hidden>
+          <div class="board-head"><h2>Volver a calibrar</h2></div>
+          <p class="help">Hazlo si cambias el tamaño de la ventana o si el bot pulsa donde no debe. Si solo falla el tiempo de la batalla, basta con el reloj.</p>
+          <div class="button-row">
+            <button id="btn-calibrate" type="button" class="btn">Calibrar botones y zonas</button>
+            <button id="btn-calibrate-timer" type="button" class="btn">Calibrar solo el reloj</button>
+          </div>
+          <p id="prep-why" class="help" hidden>Para todas las cuentas antes de calibrar.</p>
+        </section>
+
+        <section id="log-card" class="log-card" aria-label="Actividad" hidden>
+          <div class="log-head">
+            <h2>Actividad</h2>
+            <button id="btn-log-more" type="button" class="btn-link" aria-expanded="false" aria-controls="log-box">Ver todo</button>
           </div>
           <div id="log-box" class="log-box" role="log" aria-live="polite" tabindex="0"></div>
         </section>
 
-        <!-- Account footer -->
         <footer class="account-footer">
-          <div class="footer-left">
-            <span class="muted-small">F8 para todo · F9 termina una grabación</span>
-            <button id="btn-close-account" type="button" class="btn btn-danger btn-sm" hidden>Cerrar esta cuenta</button>
-          </div>
-          <div class="footer-right">
-            <label class="checkbox-row checkbox-muted">
-              <input id="chk-auto-updates" type="checkbox">
-              <span>Buscar actualizaciones al abrir</span>
-            </label>
-            <button id="btn-check-updates" type="button" class="btn btn-secondary btn-sm">Buscar actualizaciones</button>
-          </div>
+          <span class="hotkey"><kbd>F8</kbd> para todas las cuentas</span>
+          <button id="btn-toggle-reading" type="button" class="btn-link" aria-expanded="false" aria-controls="live-card">Ver lo que lee el bot</button>
+          <button id="btn-toggle-prep" type="button" class="btn-link" aria-expanded="false" aria-controls="prep-card">Volver a calibrar</button>
+          <button id="btn-toggle-log" type="button" class="btn-link">Actividad</button>
         </footer>
       </section>
 
       <!-- Stuck view -->
-      <section id="stuck-view" class="view-container" hidden>
-        <div class="stuck-head">
-          <div>
-            <h2 class="account-title">Atascos</h2>
-            <p class="muted-text">Resumen agrupado de los registros de atascos en esta instalación.</p>
+      <section id="stuck-view" hidden>
+        <div class="hero">
+          <div class="hero-text">
+            <h1>Atascos</h1>
+            <p>Veces que el bot se quedó parado y tuvo que volver a la aldea, agrupadas por motivo.</p>
           </div>
-          <button id="btn-stuck-refresh" type="button" class="btn btn-secondary btn-sm">Actualizar</button>
+          <button id="btn-stuck-refresh" type="button" class="btn-link">Actualizar</button>
         </div>
-
-        <section class="card">
-          <p id="stuck-empty" class="muted-text" hidden>No hay atascos registrados.</p>
+        <section class="board">
+          <p id="stuck-empty" class="help" hidden>El bot no se ha atascado nunca en este equipo.</p>
           <div id="stuck-table-wrap" class="table-wrap" hidden>
             <table class="stuck-table">
               <thead>
-                <tr>
-                  <th scope="col">Motivo</th>
-                  <th scope="col">Veces</th>
-                  <th scope="col">Última vez</th>
-                </tr>
+                <tr><th scope="col">Motivo</th><th scope="col">Veces</th><th scope="col">Última vez</th></tr>
               </thead>
               <tbody id="stuck-tbody"></tbody>
             </table>
           </div>
         </section>
+        <section id="stuck-detail-card" class="board" hidden>
+          <h2 id="stuck-detail-title"></h2>
+          <p class="help">Parecido de la pantalla con cada plantilla la última vez que pasó.</p>
+          <dl id="stuck-scores" class="scores"></dl>
+        </section>
+      </section>
 
-        <section id="stuck-detail-card" class="card" hidden>
-          <div class="card-caption">Puntuaciones de pantalla del último caso</div>
-          <h3 id="stuck-detail-title" class="detail-title"></h3>
-          <div id="stuck-scores" class="scores-grid"></div>
+      <!-- Settings view -->
+      <section id="settings-view" hidden>
+        <div class="hero">
+          <div class="hero-text">
+            <h1>Ajustes</h1>
+            <p id="app-version"></p>
+          </div>
+        </div>
+        <section class="board settings">
+          <div class="setting">
+            <div>
+              <h2>Actualizaciones</h2>
+              <label class="check"><input id="chk-auto-updates" type="checkbox"><span>Buscar al abrir la app</span></label>
+              <p id="update-status" class="help" role="status"></p>
+            </div>
+            <button id="btn-check-updates" type="button" class="btn">Buscar ahora</button>
+          </div>
+          <div class="setting">
+            <div>
+              <h2>Registros</h2>
+              <p class="help">Todo lo que ha hecho el bot, en archivos de texto.</p>
+            </div>
+            <button id="btn-open-logs" type="button" class="btn">Abrir carpeta</button>
+          </div>
+          <div id="setting-close" class="setting" hidden>
+            <div>
+              <h2 id="close-account-title"></h2>
+              <p id="close-account-help" class="help"></p>
+            </div>
+            <button id="btn-close-account" type="button" class="btn btn-danger">Quitar cuenta</button>
+          </div>
         </section>
       </section>
     </main>
   </div>
 
-  <!-- HTML Modals -->
+  <!-- Dialogs -->
   <div id="modal-warning" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-warning-title" hidden>
     <div class="modal">
-      <h3 id="modal-warning-title" class="modal-title">Aviso</h3>
-      <p id="modal-warning-text" class="modal-body pre-wrap"></p>
+      <h2 id="modal-warning-title">Antes de empezar</h2>
+      <p id="modal-warning-text" class="pre-wrap"></p>
+      <p id="warning-error" class="inline-error" role="alert" hidden></p>
       <div class="modal-actions">
-        <button id="btn-warning-cancel" type="button" class="btn btn-secondary">Cancelar</button>
-        <button id="btn-warning-accept" type="button" class="btn btn-primary">Aceptar</button>
+        <button id="btn-warning-cancel" type="button" class="btn">Salir</button>
+        <button id="btn-warning-accept" type="button" class="btn btn-gold">Acepto el riesgo</button>
       </div>
     </div>
   </div>
 
   <div id="modal-record" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-record-title" hidden>
-    <div class="modal">
-      <h3 id="modal-record-title" class="modal-title">Grabar despliegue</h3>
-      <form id="form-record" class="modal-form">
-        <label for="input-record-name" class="field-label">Nombre del despliegue:</label>
-        <input id="input-record-name" type="text" class="input" autocomplete="off">
-        <p id="record-error" class="inline-error" role="alert" hidden></p>
-        <div class="modal-actions">
-          <button id="btn-record-cancel" type="button" class="btn btn-secondary">Cancelar</button>
-          <button type="submit" class="btn btn-gold">Empezar a grabar</button>
-        </div>
-      </form>
-    </div>
+    <form id="form-record" class="modal">
+      <h2 id="modal-record-title">Grabar despliegue</h2>
+      <p>Entra en un ataque, despliega tus tropas y pulsa F9 al terminar.</p>
+      <label for="input-record-name">Nombre del despliegue</label>
+      <input id="input-record-name" type="text" class="input" autocomplete="off">
+      <p id="record-error" class="inline-error" role="alert" hidden></p>
+      <div class="modal-actions">
+        <button id="btn-record-cancel" type="button" class="btn">Cancelar</button>
+        <button type="submit" class="btn btn-gold">Empezar a grabar</button>
+      </div>
+    </form>
   </div>
 
   <div id="modal-close-account" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-close-title" hidden>
     <div class="modal">
-      <h3 id="modal-close-title" class="modal-title">Cerrar cuenta</h3>
-      <p id="modal-close-text" class="modal-body"></p>
+      <h2 id="modal-close-title">Quitar cuenta</h2>
+      <p id="modal-close-text"></p>
       <div class="modal-actions">
-        <button id="btn-close-cancel" type="button" class="btn btn-secondary">Cancelar</button>
-        <button id="btn-close-confirm" type="button" class="btn btn-danger">Cerrar cuenta</button>
+        <button id="btn-close-cancel" type="button" class="btn">Cancelar</button>
+        <button id="btn-close-confirm" type="button" class="btn btn-danger">Quitar cuenta</button>
       </div>
     </div>
   </div>
 
   <div id="modal-update" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-update-title" hidden>
     <div class="modal">
-      <h3 id="modal-update-title" class="modal-title">Actualización</h3>
-      <p id="modal-update-text" class="modal-body pre-wrap"></p>
-      <p id="modal-update-notes" class="muted-small pre-wrap" hidden></p>
+      <h2 id="modal-update-title">Hay una versión nueva</h2>
+      <p id="modal-update-text" class="pre-wrap"></p>
+      <p id="modal-update-notes" class="help pre-wrap modal-notes" hidden></p>
       <div class="modal-actions">
-        <button id="btn-update-later" type="button" class="btn btn-secondary">Más tarde</button>
-        <button id="btn-update-install" type="button" class="btn btn-primary">Instalar ahora</button>
+        <button id="btn-update-later" type="button" class="btn">Más tarde</button>
+        <button id="btn-update-install" type="button" class="btn btn-gold">Instalar ahora</button>
       </div>
     </div>
   </div>
+
+  <!-- Own drawings, cloned into the village tiles -->
+  <template id="icon-main"><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="6" fill="#ffc53a"/><path d="M14 2v3M14 23v3M2 14h3M23 14h3M5.5 5.5l2 2M20.5 20.5l2 2M22.5 5.5l-2 2M7.5 20.5l-2 2" stroke="#e0a010" stroke-width="2.5" stroke-linecap="round"/></svg></template>
+  <template id="icon-builder"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M18 3a11 11 0 1 0 7 15A9.5 9.5 0 0 1 18 3z" fill="#7b8fe8"/></svg></template>
+  <template id="icon-both"><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="9" cy="10" r="6.5" fill="#ffc53a"/><path d="M20 10a8 8 0 1 0 6 11A7 7 0 0 1 20 10z" fill="#7b8fe8"/></svg></template>
+  <template id="icon-clan_games"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M7 3v23" stroke="#8b97ad" stroke-width="3" stroke-linecap="round"/><path d="M8.5 4H25l-4 5.5 4 5.5H8.5z" fill="#d8433b"/></svg></template>
 
   <script src="app.js"></script>
 </body>

@@ -13,7 +13,7 @@ from cocmacro.theme import BG, BORDER, CARD, DIM, GOLD, MUTED, PINK, TEXT
 
 DATA = paths.data_dir()
 CFG_PATH, TPL_DIR, REC_DIR = DATA / "config.json", DATA / "templates", DATA / "recordings"
-WARNING = ("Supercell prohibe automatizar ataques con macros.\n"
+WARNING = ("Supercell prohíbe automatizar ataques con macros.\n"
            "Usar esta app puede suponer el BAN de tu cuenta. Lo haces bajo tu responsabilidad.\n\n"
            "F8 = parar todo, F9 = terminar de grabar un despliegue.")
 DEFAULT_SIZE = (1000, 1100)  # first size of the window; from then on it is the user's
@@ -823,7 +823,7 @@ class AccountPanel(tk.Frame):
             self.cfg.gold_min, self.cfg.elixir_min = int(self.gold.get()), int(self.elixir.get())
             self.cfg.surrender_pct = int(self.pct.get())
         except ValueError:
-            messagebox.showerror("CoC Macro", "Oro, elixir y % deben ser numeros enteros")
+            messagebox.showerror("CoC Macro", "Oro, elixir y % deben ser números enteros")
             return False
         try:
             self.cfg.surrender_time_s = parse_mmss(self.time_var.get())

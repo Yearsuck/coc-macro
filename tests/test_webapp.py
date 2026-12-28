@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from cocmacro import __main__ as entry
+from cocmacro import __main__ as entry, viewmodel as vm
 from cocmacro import overlay_thread, webapp
 from cocmacro.webapp import Api
 
@@ -390,3 +390,31 @@ def test_webui_exposes_village_and_upgrade_selectors():
         assert f"{rule}: dom.rule{rule.title()}.value" in js
         assert f"saveRulesPatch({{ {rule}: dom.rule{rule.title()}.value }}" in js
     assert "dom.ruleUpgrade.disabled = locked;" in js
+
+
+def test_webui_script_only_looks_up_ids_that_exist():
+    html = (webapp.webui_dir() / "index.html").read_text(encoding="utf-8")
+    js = (webapp.webui_dir() / "app.js").read_text(encoding="utf-8")
+    ids = re.findall(r'\bid="([^"]+)"', html)
+    assert len(ids) == len(set(ids))
+    wanted = set(re.findall(r'byId\("([^"]+)"\)', js))
+    assert wanted and wanted <= set(ids)
+
+
+def test_webui_bundles_what_it_shows():
+    webui = webapp.webui_dir()
+    html = (webui / "index.html").read_text(encoding="utf-8")
+    css = (webui / "app.css").read_text(encoding="utf-8")
+    for name in re.findall(r'url\("([^"]+)"\)', css) + re.findall(r'(?:src|href)="([^"]+)"', html):
+        assert (webui / name).is_file(), name
+    assert (webui / "rubik-OFL.txt").is_file()               # the font's licence travels with it
+    for key, _ in vm.VILLAGES:
+        assert f'<template id="icon-{key}">' in html
+
+
+def test_webui_sends_loot_minimums_without_separators():
+    """The fields show 500.000; the controller only takes whole numbers."""
+    js = (webapp.webui_dir() / "app.js").read_text(encoding="utf-8")
+    assert "gold_min: ungroupDigits(dom.ruleGold.value)" in js
+    assert "elixir_min: ungroupDigits(dom.ruleElixir.value)" in js
+    assert "patch[key] = el.value" not in js
