@@ -242,7 +242,7 @@ The codebase in `cocmacro/` is divided into cohesive module groups. Every module
   - *Palette & Components (`theme:card`, `theme:label`, `theme:button`, `theme:entry`, `theme:apply_ttk_style`)*: Dark theme color palette (dark background `#14181f`, card background `#1d232d`, gold accent `#f2c14e`, green `#238636`, danger `#c93c37`). Configures TTK styles for dark Comboboxes and Scrollbars.
 - **`cocmacro/__main__.py`**: Application entry point.
   - Opens `cocmacro.webapp`; `cocmacro.gui.main()` with `--tk` or when the web view cannot open. Both interfaces verify the Supercell warning acceptance flag (`data/accepted.flag`) before allowing game actions.
-- **`cocmacro/__init__.py`**: Package initialization exposing `__version__ = "0.21.0"`.
+- **`cocmacro/__init__.py`**: Package initialization exposing `__version__ = "0.21.1"`.
 
 ### 2.7 Updater and Preflight
 - **`cocmacro/preflight.py`**: Launch readiness verification.
@@ -307,7 +307,7 @@ The attack loop executes continuously in a background thread for each active acc
        ▼
  7. Return to Village
     ├── Click Volver (back)
-    ├── Dismiss post-battle popups (the star bonus chest and its Continuar, or a Vale notice)
+    ├── Dismiss post-battle popups (the star bonus chest and its Continuar, or a Vale notice). Since the update of 2026-12-29 the button reads Reclamar and opens a chest, tapped until its Continuar (game:_open_chest)
     ├── Wait for home village screen
     └── Increment attacks_done counter -> Return to Step 1
 ```

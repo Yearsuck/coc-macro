@@ -106,7 +106,11 @@ STRICT_NAMES = {"filter_permanent", "filter_permanent_on", "filter_cost_min", "f
                 # the resource filters differ only in their icon colour; 'Muro' in a list row scores >= 0.93 on a
                 # wall row and <= 0.80 on any other name
                 "filter_gold", "filter_gold_on", "filter_elixir", "filter_elixir_on", "filter_dark", "filter_dark_on",
-                "wall_row_name"}
+                "wall_row_name",
+                # the white hammer of an after-battle chest: 0.98-1.0 on it, 0.71 at most anywhere else
+                "chest_hammer",
+                # the chest on Batalla is a small crop: 0.99 on the village, 0.48 on the night one
+                "battle_chest"}
 LOWER_CUTS = {
     "wall_take_one": 0.70,
     "wall_panel": 0.68,
@@ -160,6 +164,11 @@ ALTERNATIVES = {"battle_menu": ((("battle_menu", BATTLE_MENU_AT),),),
                                    (("upgrade_window_x", (0.883, 0.077)), ("upgrade_window_confirm", (0.700, 0.833))))}
 
 
+# A button the game now also draws another way (update of 2026-12-29: a chest on Batalla, 'Reclamar' where
+# 'Volver' was): the other picture and where it is drawn. Each one is checked at its own place.
+SECOND_PICTURE = {"battle": ("battle_chest", (0.0347, 0.9177)), "back": ("chest_claim", (0.4977, 0.8608))}
+
+
 def _match_one(frame: np.ndarray, name: str, dir: Path, threshold: float | None, at=None) -> bool:
     found = score(frame, name, dir, at)
     if found is None or found[0] < (threshold if threshold is not None else threshold_for(name)):
@@ -170,4 +179,7 @@ def _match_one(frame: np.ndarray, name: str, dir: Path, threshold: float | None,
 def match(frame: np.ndarray, name: str, dir: Path, threshold: float | None = None,
           at: tuple[float, float] | None = None) -> bool:
     sets = ALTERNATIVES.get(name, (((name, at),),))
-    return any(all(_match_one(frame, n, dir, threshold, at) for n, at in parts) for parts in sets)
+    if any(all(_match_one(frame, n, dir, threshold, at) for n, at in parts) for parts in sets):
+        return True
+    return name in SECOND_PICTURE and _match_one(frame, SECOND_PICTURE[name][0], dir, threshold,
+                                                 SECOND_PICTURE[name][1])
