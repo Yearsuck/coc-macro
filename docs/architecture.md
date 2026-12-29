@@ -307,7 +307,7 @@ The attack loop executes continuously in a background thread for each active acc
        ▼
  7. Return to Village
     ├── Click Volver (back)
-    ├── Dismiss post-battle popups (the star bonus chest and its Continuar, or a Vale notice)
+    ├── Dismiss post-battle popups (the star bonus chest and its Continuar, or a Vale notice). Since the update of 2026-12-29 the button reads Reclamar and opens a chest, tapped until its Continuar (game:_open_chest)
     ├── Wait for home village screen
     └── Increment attacks_done counter -> Return to Step 1
 ```
