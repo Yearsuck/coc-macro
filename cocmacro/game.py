@@ -24,7 +24,11 @@ SEARCH_BACK_AT = (0.055, 0.905)     # where the search screen draws its Volver b
 DIALOG_CONFIRM_S = 0.3   # an unknown dialog must still be there after this long before it is pressed
 REPEAT_PRESS_S = 8      # a press this soon after the last one of the same button counts as repeated
 SHOP_CLOSE_AT = (0.968, 0.062)     # where the full-screen shop draws its red X
-STAR_BONUS_STEPS = 12     # chest taps + 'Continuar' presses at most (live: 3-4 taps, then one press)
+STAR_BONUS_STEPS = 24     # looks at most (live: 3-4 chest taps, then one 'Continuar'; a rare chest gives more)
+STAR_BONUS_MISSES = 4     # looks in a row with nothing of the chest on them: the screen changes between steps
+CHEST_TAP_AT = (0.5, 0.74)     # the pedestal of the after-battle chest (its hammers move as they are used)
+CHEST_CONTINUE_AT = (0.5085, 0.8807)     # its 'Continuar'
+CHEST_HAMMER_AT, CHEST_HAMMER_SPREAD = (0.50, 0.841), 0.12     # the row of hammers: the next white one moves right
 STAR_TAP_S, STAR_CONTINUE_S = 1.2, 2.0     # the chest shakes after a tap; the reward fades out after Continuar
 INACTIVITY_TEMPLATES = (("reload_inactive_title", 0.80), ("reload_inactive_body", 0.75))
 ARMY_WINDOW_CLOSE = (0.918, 0.137)
@@ -191,25 +195,50 @@ class RealGame:
         found = templates.score(frame, name, self.tpl_dir)
         return found[1] if found is not None and found[0] >= templates.threshold_for(name) else None
 
+    def _chest_continue(self, frame):
+        at = self._found(frame, "chest_continue")
+        near = at is not None and all(abs(a - b) <= templates.POS_TOL for a, b in zip(at, CHEST_CONTINUE_AT))
+        return at if near else None
+
+    def _chest_hammer(self, frame) -> bool:
+        at = self._found(frame, "chest_hammer")
+        return (at is not None and abs(at[0] - CHEST_HAMMER_AT[0]) <= CHEST_HAMMER_SPREAD
+                and abs(at[1] - CHEST_HAMMER_AT[1]) <= templates.POS_TOL)
+
     def _collect_star_bonus(self, first) -> bool:
         """The star bonus once the day's stars are in (live 2026-11-27): a chest to tap ('Toca', a few taps, one
         rolling pin each) until it opens, then the reward with a green 'Continuar', then the village. Goes through
         all of it in one call (the screens come and go between the bot's own looks). True if it was on screen."""
-        if all(self._found(first, n) is None for n in ("star_claim", "star_chest", "star_continue")):
+        if (all(self._found(first, n) is None for n in ("star_claim", "star_chest", "star_continue"))
+                and not self._chest_hammer(first) and self._chest_continue(first) is None):
             return False
-        for i in range(STAR_BONUS_STEPS):
+        self._open_chest()
+        return True
+
+    def _open_chest(self) -> None:
+        """Tap a chest and press its 'Continuar' until the village is back."""
+        misses = taps = 0
+        for _ in range(STAR_BONUS_STEPS):
             if self.stop.is_set():
                 break
             frame = frames.grab(self.win)
-            button = self._found(frame, "star_continue") or self._found(frame, "star_claim")   # free: to the treasury
+            button = (self._found(frame, "star_continue") or self._chest_continue(frame)
+                      or self._found(frame, "star_claim"))                  # free: to the treasury
             chest = None if button else self._found(frame, "star_chest")
+            if not button and not chest and self._chest_hammer(frame):
+                chest = CHEST_TAP_AT
             if button is None and chest is None:
-                break                                  # back in the village (or another screen): done
+                misses += 1
+                if misses >= STAR_BONUS_MISSES or (misses >= 2 and self._has(frame, "battle")):
+                    break                              # back in the village (or another screen): done
+                time.sleep(STAR_TAP_S)
+                continue
+            misses = 0
             x, y = button or chest
-            dx, dy = PRESS_NUDGES[i % len(PRESS_NUDGES)]   # repeated taps at one point can be ignored
+            dx, dy = PRESS_NUDGES[taps % len(PRESS_NUDGES)]   # repeated taps at one point can be ignored
+            taps += 1
             winctl.click(self.win, x + dx, y + dy)
             time.sleep(STAR_CONTINUE_S if button else STAR_TAP_S)
-        return True
 
     def dismiss_popup(self) -> bool:
         """The star bonus chest and its reward, or a 'Vale' button on screen (a notice after a win), are dealt
@@ -297,7 +326,12 @@ class RealGame:
         self._presses = self._presses + 1 if repeated else 0
         self._last_button, self._last_press_at = name, now
         dx, dy = PRESS_NUDGES[self._presses % len(PRESS_NUDGES)]
-        return winctl.click(self.win, x + dx, y + dy)
+        chest = name == "back" and templates.match(frames.grab(self.win), "chest_claim", self.tpl_dir)
+        pressed = winctl.click(self.win, x + dx, y + dy)
+        if chest and pressed:        # 'Reclamar' opens a chest before the village comes back
+            time.sleep(STAR_CONTINUE_S)
+            self._open_chest()
+        return pressed
 
     def read_resources(self) -> tuple[int | None, int | None]:
         frame = frames.grab(self.win)
