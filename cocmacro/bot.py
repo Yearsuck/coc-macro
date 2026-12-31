@@ -194,13 +194,19 @@ class Bot:
                 break
         for _ in range(max(1, int(RELOAD_WAIT_S / POLL))):
             self._check()
-            if self.game.screen_is("home"):
+            if self.game.screen_is("home") or self._reloaded_at_night():
                 break
             self.sleep(POLL)
         else:
             raise _Stuck("La aldea no cargo tras recargar")
         self._nap(RELOAD_SETTLE_S)
         return True
+
+    def _reloaded_at_night(self) -> bool:
+        """The game reloads into the village it was in. Only the night-only choice may take the Builder Base for
+        loaded: its loop stays there, while the main village routines must never run on it."""
+        fn = getattr(self.game, "in_builder_base", None)
+        return bool(self.cfg.village == "builder" and fn and fn())
 
     def _wait(self, pred: Callable[[], bool], what: str, screen: str | None = None,
               popups: bool = False, results: bool = False,
@@ -604,7 +610,7 @@ class Bot:
         self._phase("builder_base")
         try:
             result = fn(self.log, self._check_visit)
-        except _Interrupted as e:                   # the game reloads into the main village: not a failure
+        except _Interrupted as e:                   # a reload is not a failure of the visit
             self.log(str(e))
             result = "ok"
         except (_Abort, WindowNotFound, WindowMinimized):

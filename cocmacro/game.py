@@ -445,6 +445,13 @@ class RealGame:
     def wake(self) -> None:
         winctl.wake_instance(self.win)
 
+    def in_builder_base(self) -> bool:
+        """A Builder Base screen is up. Only looks."""
+        def check() -> None:
+            if self.stop.is_set():
+                raise _Stopped
+        return builder_base.in_builder_base(_Screen(self, check))
+
     def settle_builder_base(self, log, check) -> bool | None:
         """Close what is up in the Builder Base and stay there. None if the game is not there."""
         return builder_base.settle(_Screen(self, check), check, time.sleep)

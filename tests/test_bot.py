@@ -329,6 +329,30 @@ class DialogReloadGame(ReloadGame):
         return self.dialog_calls <= self.dialog_polls
 
 
+class NightReloadGame(ReloadGame):
+    """The game reloads into the Builder Base, where 'home' is never seen."""
+
+    def __init__(self, **kw):
+        super().__init__(reloads=[True], home_after=10 ** 9, **kw)
+
+    def in_builder_base(self):
+        return True
+
+
+def test_reload_into_the_night_village_is_loaded_when_only_that_village_is_farmed():
+    bot, _, _ = make(NightReloadGame())
+    bot.cfg.village = "builder"
+    assert bot._reload_if_disconnected() is True
+
+
+@pytest.mark.parametrize("village", ["main", "both", "clan_games"])
+def test_reload_into_the_night_village_is_not_home_for_the_other_choices(village):
+    bot, _, _ = make(NightReloadGame())
+    bot.cfg.village = village
+    with pytest.raises(_Stuck, match="no cargo"):
+        bot._reload_if_disconnected()
+
+
 def test_reload_waits_for_the_dialog_to_go_away_before_trusting_home():
     g = DialogReloadGame(3, reloads=[True], home_after=0)
     bot, logs, _ = make(g)
