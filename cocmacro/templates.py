@@ -109,6 +109,8 @@ STRICT_NAMES = {"filter_permanent", "filter_permanent_on", "filter_cost_min", "f
                 "wall_row_name",
                 # the white hammer of an after-battle chest: 0.98-1.0 on it, 0.71 at most anywhere else
                 "chest_hammer",
+                # the white sword of an after-battle card: a used one is drawn black
+                "card_sword",
                 # the chest on Batalla is a small crop: 0.99 on the village, 0.48 on the night one
                 "battle_chest",
                 # the scroll on Batalla (2027-01-01): 0.99 on the village, 0.31 on the night one

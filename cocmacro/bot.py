@@ -196,6 +196,9 @@ class Bot:
             self._check()
             if self.game.screen_is("home") or self._reloaded_at_night():
                 break
+            leave = getattr(self.game, "cancel_search", None)
+            if leave:
+                leave()          # it can reload into an attack replay: its 'Volver' is the search screen's
             self.sleep(POLL)
         else:
             raise _Stuck("La aldea no cargo tras recargar")

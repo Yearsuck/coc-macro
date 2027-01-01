@@ -29,6 +29,9 @@ STAR_BONUS_MISSES = 4     # looks in a row with nothing of the chest on them: th
 CHEST_TAP_AT = (0.5, 0.74)     # the pedestal of the after-battle chest (its hammers move as they are used)
 CHEST_CONTINUE_AT = (0.5085, 0.8807)     # its 'Continuar'
 CHEST_HAMMER_AT, CHEST_HAMMER_SPREAD = (0.50, 0.841), 0.12     # the row of hammers: the next white one moves right
+# The after-battle card (2027-01-01): 'Toca' on top until the first tap, then a row of swords (one per tap left).
+CARD_TITLE_AT, CARD_TAP_AT = (0.5108, 0.1413), (0.515, 0.49)
+CARD_SWORD_AT, CARD_SWORD_SPREAD = (0.514, 0.87), 0.08
 STAR_TAP_S, STAR_CONTINUE_S = 1.2, 2.0     # the chest shakes after a tap; the reward fades out after Continuar
 INACTIVITY_TEMPLATES = (("reload_inactive_title", 0.80), ("reload_inactive_body", 0.75))
 ARMY_WINDOW_CLOSE = (0.918, 0.137)
@@ -205,12 +208,20 @@ class RealGame:
         return (at is not None and abs(at[0] - CHEST_HAMMER_AT[0]) <= CHEST_HAMMER_SPREAD
                 and abs(at[1] - CHEST_HAMMER_AT[1]) <= templates.POS_TOL)
 
+    def _at(self, frame, name: str, place, spread: float = templates.POS_TOL) -> bool:
+        at = self._found(frame, name)
+        return at is not None and abs(at[0] - place[0]) <= spread and abs(at[1] - place[1]) <= templates.POS_TOL
+
+    def _card(self, frame) -> bool:
+        return (self._at(frame, "card_tap", CARD_TITLE_AT)
+                or self._at(frame, "card_sword", CARD_SWORD_AT, CARD_SWORD_SPREAD))
+
     def _collect_star_bonus(self, first) -> bool:
         """The star bonus once the day's stars are in (live 2026-11-27): a chest to tap ('Toca', a few taps, one
         rolling pin each) until it opens, then the reward with a green 'Continuar', then the village. Goes through
         all of it in one call (the screens come and go between the bot's own looks). True if it was on screen."""
         if (all(self._found(first, n) is None for n in ("star_claim", "star_chest", "star_continue"))
-                and not self._chest_hammer(first) and self._chest_continue(first) is None):
+                and not self._chest_hammer(first) and not self._card(first) and self._chest_continue(first) is None):
             return False
         self._open_chest()
         return True
@@ -227,6 +238,8 @@ class RealGame:
             chest = None if button else self._found(frame, "star_chest")
             if not button and not chest and self._chest_hammer(frame):
                 chest = CHEST_TAP_AT
+            if not button and not chest and self._card(frame):
+                chest = CARD_TAP_AT
             if button is None and chest is None:
                 misses += 1
                 if misses >= STAR_BONUS_MISSES or (misses >= 2 and self._has(frame, "battle")):
