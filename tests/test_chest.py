@@ -8,7 +8,7 @@ import pytest
 
 from cocmacro import config, defaults, game, templates, winctl
 
-PLACES = {"battle_chest": (45, 669), "chest_claim": (645, 627), "chest_hammer": (555, 613),
+PLACES = {"battle_chest": (45, 669), "battle_scroll": (70, 653), "chest_claim": (645, 627), "chest_hammer": (555, 613),
           "chest_continue": (659, 642)}
 
 
@@ -50,6 +50,14 @@ def test_the_chest_button_counts_as_the_battle_button_everywhere():
     """builder_base and upgrades ask for 'battle' by name."""
     assert templates.match(_screen("battle_chest"), "battle", defaults.DIR)
     assert not templates.match(_screen(), "battle", defaults.DIR)
+
+
+def test_the_scroll_button_counts_as_the_battle_button(monkeypatch):
+    """2027-01-01: the sword gave way to a scroll with a shield."""
+    g, _ = _game(monkeypatch, [_screen("battle_scroll")])
+    assert g.screen_is("home") is True
+    assert templates.match(_screen("battle_scroll"), "battle", defaults.DIR, at=(0.09, 0.86))
+    assert not templates.match(_pasted("battle_scroll", 400, 400), "battle", defaults.DIR)
 
 
 def test_leaving_the_results_opens_the_chest_and_returns_to_the_village(monkeypatch):
