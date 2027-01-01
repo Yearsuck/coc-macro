@@ -353,6 +353,20 @@ def test_reload_into_the_night_village_is_not_home_for_the_other_choices(village
         bot._reload_if_disconnected()
 
 
+def test_reload_into_an_attack_replay_presses_its_volver():
+    g = ReloadGame(reloads=[True], home_after=10 ** 9)
+
+    def cancel_search():
+        g.clicks.append("volver")
+        g.home_after = 0
+        return True
+
+    g.cancel_search = cancel_search
+    bot, _, _ = make(g)
+    assert bot._reload_if_disconnected() is True
+    assert g.clicks == ["reload_inactive", "volver"]
+
+
 def test_reload_waits_for_the_dialog_to_go_away_before_trusting_home():
     g = DialogReloadGame(3, reloads=[True], home_after=0)
     bot, logs, _ = make(g)

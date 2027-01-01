@@ -8,7 +8,7 @@ import pytest
 
 from cocmacro import config, defaults, game, templates, winctl
 
-PLACES = {"battle_chest": (45, 669), "battle_scroll": (70, 653), "chest_claim": (645, 627), "chest_hammer": (555, 613),
+PLACES = {"card_tap": (662, 103), "card_sword": (666, 634), "battle_chest": (45, 669), "battle_scroll": (70, 653), "chest_claim": (645, 627), "chest_hammer": (555, 613),
           "chest_continue": (659, 642)}
 
 
@@ -58,6 +58,23 @@ def test_the_scroll_button_counts_as_the_battle_button(monkeypatch):
     assert g.screen_is("home") is True
     assert templates.match(_screen("battle_scroll"), "battle", defaults.DIR, at=(0.09, 0.86))
     assert not templates.match(_pasted("battle_scroll", 400, 400), "battle", defaults.DIR)
+
+
+def test_the_card_is_tapped_until_continue_and_the_village_is_back(monkeypatch):
+    """2027-01-01: 'Toca', then two more taps with a sword each, then 'Continuar'."""
+    g, clicks = _game(monkeypatch, [_screen("card_tap"), _screen("card_sword"), _screen("card_sword"),
+                                    _screen("chest_continue"), _screen("battle_chest")])
+    assert g.dismiss_popup() is True
+    assert len(clicks) == 4
+    assert clicks[0] == pytest.approx((0.515, 0.49), abs=0.02)
+    assert clicks[-1] == pytest.approx((0.508, 0.881), abs=0.02)
+
+
+@pytest.mark.parametrize("name", ["card_tap", "card_sword"])
+def test_a_card_picture_away_from_its_place_is_not_pressed(monkeypatch, name):
+    g, clicks = _game(monkeypatch, [_pasted(name, 300, 300)])
+    assert g.dismiss_popup() is False
+    assert clicks == []
 
 
 def test_leaving_the_results_opens_the_chest_and_returns_to_the_village(monkeypatch):
